@@ -15,9 +15,16 @@ Không Python, không bot API, không môi trường chạy bên ngoài. Một t
 - Đăng nhập vào **tài khoản người dùng** Telegram (số điện thoại -> mã đăng nhập -> mật khẩu 2FA tùy chọn), mô phỏng ứng dụng khách Telegram Desktop chính thức, giúp giữ phiên ổn định và tránh xung đột đăng xuất với các ứng dụng khách khác.
 - Lưu trữ các tệp tùy ý dưới dạng **tải lên theo khối** trong một kênh riêng tư, vượt qua giới hạn kích thước của bot (tối đa 2 GB mỗi tệp, hoặc 4 GB với Telegram Premium).
 - Tạo hoặc tái sử dụng **kênh lưu trữ** riêng của chính nó, được gắn thẻ bằng một hậu tố có thể cấu hình để chỉ chạm vào các kênh của riêng nó.
-- Truyền tải lại các bản tải xuống, liệt kê các mục đã lưu, và in JSON máy đọc được ra stdout để dễ dàng viết kịch bản.
+- Chia nhỏ các tệp **có kích thước bất kỳ** thành nhiều tài liệu được liên kết bằng một manifest, nên giới hạn trên mỗi tệp không bao giờ hạn chế một đối tượng đơn lẻ; các phần được ghép lại và kiểm tra tính toàn vẹn khi tải xuống.
+- Xác minh tính toàn vẹn bằng một **sha256** đã lưu (được kiểm tra tự động khi tải xuống; lệnh `verify` kiểm tra lại một đối tượng đã lưu mà không tải xuống).
+- **Mã hóa phía máy khách** tùy chọn bằng [age](https://age-encryption.org) (chọn tham gia, mặc định tắt), giữ cho phần tải trọng riêng tư khỏi máy chủ.
+- Truyền tải lại các bản tải xuống, liệt kê các mục đã lưu, chống lại việc điều tiết FLOOD_WAIT, và in JSON máy đọc được ra stdout (mã thoát khác không khi có lỗi) để dễ dàng viết kịch bản.
 
 Được xây dựng trên [`gotd/td`](https://github.com/gotd/td) (MTProto thuần Go).
+
+## Cài đặt
+
+Tải xuống một tệp nhị phân dựng sẵn cho nền tảng của bạn từ [bản phát hành mới nhất](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) - Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) và Windows (amd64, arm64), mỗi bản phát hành cũng kèm theo `SHA256SUMS.txt`. Các tệp nhị phân Linux tĩnh cũng chạy trên Android. Hoặc biên dịch từ mã nguồn (bên dưới).
 
 ## Biên dịch
 
@@ -53,9 +60,12 @@ Mỗi lệnh in ra một đối tượng JSON duy nhất ra stdout (`"ok": true 
 | `check-auth` (alias `status`) | Báo cáo trạng thái xác thực |
 | `init-storage [--title <title>] [--channel-id <id>]` | Tạo hoặc tái sử dụng kênh lưu trữ riêng tư |
 | `upload --dir <path> [flags]` | Tải lên các tệp trong một thư mục theo từng phần |
-| `download --ref <id> --out <path> [flags]` | Tải xuống một kho lưu trữ đã lưu |
-| `delete --ref <id>[,<id>...]` | Xóa một hoặc nhiều mục đã lưu |
+| `download --ref <id> --out <path> [flags]` | Tải xuống một đối tượng đã lưu (được ghép lại và xác minh tính toàn vẹn) |
+| `verify --ref <id>` | Kiểm tra lại sha256 của một đối tượng đã lưu mà không tải xuống |
+| `delete --ref <id>[,<id>...]` | Xóa một hoặc nhiều mục đã lưu (bao gồm cả các phần của một đối tượng bị chia nhỏ) |
 | `list-remote` (alias `list-backups`) | Liệt kê các mục đã lưu |
+| `meta --ref <id>` | Hiển thị siêu dữ liệu đã lưu của một mục mà không tải xuống |
+| `usage` | Báo cáo có bao nhiêu đối tượng và byte đang được lưu trữ |
 | `logout` | Hủy phiên cục bộ |
 
 ## Cấu hình (môi trường)
@@ -67,6 +77,15 @@ Mỗi lệnh in ra một đối tượng JSON duy nhất ra stdout (`"ok": true 
 | `MTPROTO_STORE_LABEL` | - | Tên tùy chọn được lưu dưới dạng `label` trong siêu dữ liệu của mỗi mục đã tải lên (được trả về trong `list-remote`) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | `api_id` của riêng bạn từ my.telegram.org |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | `api_hash` của riêng bạn |
+| `MTPROTO_STORE_CHUNK_MB` | `1900` | Số MiB tối đa mỗi phần; tệp lớn hơn được chia thành các phần cộng với một manifest |
+| `MTPROTO_STORE_THREADS` | `4` | Số luồng truyền song song |
+| `MTPROTO_STORE_PART_KB` | `512` | Kích thước phần truyền, tính bằng KiB |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Thời gian chờ mỗi thao tác, tính bằng giây |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | - | Cụm mật khẩu [age](https://age-encryption.org) tùy chọn (đối xứng: mã hóa và giải mã) |
+| `MTPROTO_STORE_AGE_RECIPIENT` | - | (Các) khóa công khai age X25519 để mã hóa tới (bất đối xứng) |
+| `MTPROTO_STORE_AGE_IDENTITY` | - | Khóa bí mật age X25519, hoặc đường dẫn tới nó, để giải mã |
+
+**Lưu ý về mã hóa:** Các kênh Telegram không được mã hóa đầu cuối. Hãy đặt `MTPROTO_STORE_AGE_PASSPHRASE` (hoặc một người nhận) để lưu trữ bản mã; khi đó phần tải trọng riêng tư khỏi máy chủ, mặc dù siêu dữ liệu chú thích (tên, kích thước) thì không. Hãy giữ cụm mật khẩu/khóa an toàn: nếu không có nó, các đối tượng đã mã hóa không thể khôi phục được.
 
 **Lưu ý về Điều khoản Dịch vụ:** các giá trị mặc định tích hợp mô phỏng ứng dụng khách Telegram Desktop chính thức. Đối với các triển khai của riêng bạn, hãy lấy và đặt `api_id` / `api_hash` của riêng bạn tại <https://my.telegram.org> và xem lại Điều khoản Dịch vụ của Telegram. Bạn chịu trách nhiệm về cách bạn sử dụng tài khoản của mình.
 

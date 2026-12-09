@@ -15,9 +15,16 @@ No Python, no bot API, no external runtime. A single static Go binary that logs 
 - Logs into a Telegram **user account** (phone number -> login code -> optional 2FA password), emulating the official Telegram Desktop client, which keeps sessions stable and avoids logout conflicts with other clients.
 - Stores arbitrary files as **chunked uploads** in a private channel, bypassing bot size limits (up to 2 GB per file, or 4 GB with Telegram Premium).
 - Creates or reuses its own private **storage channel**, tagged with a configurable suffix so it only ever touches its own channels.
-- Streams downloads back, lists stored items, and prints machine-readable JSON on stdout for easy scripting.
+- Splits files **of any size** across multiple documents tied by a manifest, so the per-file ceiling never limits a single object; parts are reassembled and integrity-checked on download.
+- Verifies integrity with a stored **sha256** (checked automatically on download; a `verify` command re-checks a stored object without downloading it).
+- Optional **client-side encryption** with [age](https://age-encryption.org) (opt-in, off by default), keeping payloads private from the server.
+- Streams downloads back, lists stored items, resists FLOOD_WAIT throttling, and prints machine-readable JSON on stdout (non-zero exit on error) for easy scripting.
 
 Built on [`gotd/td`](https://github.com/gotd/td) (pure-Go MTProto).
+
+## Install
+
+Download a prebuilt binary for your platform from the [latest release](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) - Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) and Windows (amd64, arm64), each release also shipping `SHA256SUMS.txt`. The static Linux binaries also run on Android. Or build from source (below).
 
 ## Build
 
@@ -53,9 +60,12 @@ Every command prints a single JSON object to stdout (`"ok": true | false`).
 | `check-auth` (alias `status`) | Report authentication state |
 | `init-storage [--title <title>] [--channel-id <id>]` | Create or reuse the private storage channel |
 | `upload --dir <path> [flags]` | Upload the files in a directory as chunks |
-| `download --ref <id> --out <path> [flags]` | Download a stored archive |
-| `delete --ref <id>[,<id>...]` | Delete one or more stored items |
+| `download --ref <id> --out <path> [flags]` | Download a stored object (reassembled and integrity-verified) |
+| `verify --ref <id>` | Re-check a stored object's sha256 without downloading it |
+| `delete --ref <id>[,<id>...]` | Delete one or more stored items (a split object's parts too) |
 | `list-remote` (alias `list-backups`) | List stored items |
+| `meta --ref <id>` | Show one item's stored metadata without downloading |
+| `usage` | Report how many objects and bytes are stored |
 | `logout` | Drop the local session |
 
 ## Configuration (environment)
@@ -67,6 +77,15 @@ Every command prints a single JSON object to stdout (`"ok": true | false`).
 | `MTPROTO_STORE_LABEL` | - | Optional name saved as `label` in the metadata of each uploaded item (returned by `list-remote`) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | Your own `api_id` from my.telegram.org |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | Your own `api_hash` |
+| `MTPROTO_STORE_CHUNK_MB` | `1900` | Max MiB per part; a larger file is split into parts plus a manifest |
+| `MTPROTO_STORE_THREADS` | `4` | Parallel transfer threads |
+| `MTPROTO_STORE_PART_KB` | `512` | Transfer part size, in KiB |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Per-operation timeout, in seconds |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | - | Opt-in [age](https://age-encryption.org) passphrase (symmetric: encrypts and decrypts) |
+| `MTPROTO_STORE_AGE_RECIPIENT` | - | age X25519 public key(s) to encrypt to (asymmetric) |
+| `MTPROTO_STORE_AGE_IDENTITY` | - | age X25519 secret key, or a path to one, to decrypt |
+
+**Encryption note:** Telegram channels are not end-to-end encrypted. Set `MTPROTO_STORE_AGE_PASSPHRASE` (or a recipient) to store ciphertext; the payload is then private from the server, though the caption metadata (name, sizes) is not. Keep the passphrase/key safe: without it, encrypted objects cannot be recovered.
 
 **Terms of Service note:** the built-in defaults emulate the official Telegram Desktop client. For your own deployments, obtain and set your own `api_id` / `api_hash` at <https://my.telegram.org> and review Telegram's Terms of Service. You are responsible for how you use your account.
 

@@ -152,7 +152,13 @@ func printJSON(v any) {
 	_ = enc.Encode(v)
 }
 
+// exitFailed is set whenever an error object is printed, so main can exit with a
+// non-zero status: a host that checks $? can then distinguish failure from success
+// (the single JSON object on stdout stays the authoritative result either way).
+var exitFailed bool
+
 func printError(code, msg string) {
+	exitFailed = true
 	printJSON(map[string]any{
 		"ok":      false,
 		"code":    code,
@@ -225,6 +231,7 @@ func createClient() (*telegram.Client, error) {
 		SessionStorage: storage,
 		Device:         telegram.DeviceTDesktopWindows(),
 		Resolver:       telegram.TDesktopResolver(),
+		Middlewares:    clientMiddlewares(),
 	}
 	id, hash := appCreds()
 	return telegram.NewClient(id, hash, opts), nil
@@ -296,17 +303,19 @@ func updateProgress(opid, phase, item string, percent int) {
 	if opid == "" {
 		return
 	}
-	f := filepath.Join(getStateDir(), "logs", fmt.Sprintf("progress-%s.json", opid))
+	dir := filepath.Join(getStateDir(), "logs")
+	_ = os.MkdirAll(dir, 0700)
+	f := filepath.Join(dir, fmt.Sprintf("progress-%s.json", opid))
 	m := map[string]any{
 		"opid":    opid,
 		"percent": percent,
 		"phase":   phase,
 		"item":    item,
-		"done":    false,
+		"done":    percent >= 100,
 	}
 	data, err := json.Marshal(m)
 	if err == nil {
-		_ = os.WriteFile(f, data, 0644)
+		_ = os.WriteFile(f, data, 0600)
 	}
 }
 
@@ -348,7 +357,13 @@ func parseChannelInputPeer(dest *TelegramDest, destID string, ctx context.Contex
 		}
 
 		if matched != nil {
-			_ = saveDestConfig(matched, nil)
+			// Preserve any user fields already saved: rebuilding the dest with a nil
+			// user would wipe UserID/UserName/UserPhone on every fallback save.
+			var u *tg.User
+			if prev, _ := loadDestConfig(); prev != nil && prev.UserID != 0 {
+				u = &tg.User{ID: prev.UserID, FirstName: prev.UserName, Phone: prev.UserPhone}
+			}
+			_ = saveDestConfig(matched, u)
 			return &tg.InputPeerChannel{
 				ChannelID:  matched.ID,
 				AccessHash: matched.AccessHash,
@@ -392,6 +407,111 @@ func extractMsgID(res tg.UpdatesClass) int {
 		}
 	}
 	return 0
+}
+
+// getDocByRef fetches the document and parsed caption metadata for one message id
+// in the channel.
+func getDocByRef(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, msgID int) (*tg.Document, map[string]any, error) {
+	inputChannel, ok := peer.(*tg.InputPeerChannel)
+	if !ok {
+		return nil, nil, errors.New("invalid channel peer")
+	}
+	res, err := api.ChannelsGetMessages(ctx, &tg.ChannelsGetMessagesRequest{
+		Channel: &tg.InputChannel{ChannelID: inputChannel.ChannelID, AccessHash: inputChannel.AccessHash},
+		ID:      []tg.InputMessageClass{&tg.InputMessageID{ID: msgID}},
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	mod, ok := res.AsModified()
+	if !ok {
+		return nil, nil, fmt.Errorf("message %d not found", msgID)
+	}
+	for _, mClass := range mod.GetMessages() {
+		msg, ok := mClass.(*tg.Message)
+		if !ok {
+			continue
+		}
+		mediaDoc, ok := msg.Media.(*tg.MessageMediaDocument)
+		if !ok {
+			continue
+		}
+		if doc, ok := mediaDoc.Document.(*tg.Document); ok {
+			var meta map[string]any
+			_ = json.Unmarshal([]byte(msg.Message), &meta)
+			return doc, meta, nil
+		}
+	}
+	return nil, nil, fmt.Errorf("message %d does not contain a document", msgID)
+}
+
+// expectedSHA pulls the stored sha256 out of caption metadata, "" if absent.
+func expectedSHA(meta map[string]any) string {
+	if meta != nil {
+		if s, ok := meta["sha256"].(string); ok {
+			return s
+		}
+	}
+	return ""
+}
+
+// docFileName returns a document's filename attribute, "" if it has none.
+func docFileName(doc *tg.Document) string {
+	for _, attr := range doc.Attributes {
+		if fn, ok := attr.(*tg.DocumentAttributeFilename); ok {
+			return fn.FileName
+		}
+	}
+	return ""
+}
+
+// eachStoredDoc walks every document message in the channel, paginating the whole
+// history so nothing is capped at a single page, and calls fn for each document.
+func eachStoredDoc(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, fn func(msgID, date int, doc *tg.Document, meta map[string]any)) error {
+	offsetID := 0
+	for {
+		history, err := api.MessagesGetHistory(ctx, &tg.MessagesGetHistoryRequest{
+			Peer:     peer,
+			Limit:    100,
+			OffsetID: offsetID,
+		})
+		if err != nil {
+			return err
+		}
+		mod, ok := history.AsModified()
+		if !ok {
+			return nil
+		}
+		msgs := mod.GetMessages()
+		if len(msgs) == 0 {
+			return nil
+		}
+		lowest := 0
+		for _, mClass := range msgs {
+			if id := mClass.GetID(); lowest == 0 || id < lowest {
+				lowest = id
+			}
+			msg, ok := mClass.(*tg.Message)
+			if !ok {
+				continue
+			}
+			mediaDoc, ok := msg.Media.(*tg.MessageMediaDocument)
+			if !ok {
+				continue
+			}
+			doc, ok := mediaDoc.Document.(*tg.Document)
+			if !ok {
+				continue
+			}
+			var meta map[string]any
+			_ = json.Unmarshal([]byte(msg.Message), &meta)
+			fn(msg.ID, msg.Date, doc, meta)
+		}
+		if len(msgs) < 100 || lowest == 0 || (offsetID != 0 && lowest >= offsetID) {
+			return nil
+		}
+		offsetID = lowest
+	}
 }
 
 // Subcommand Handlers
@@ -789,8 +909,20 @@ func cmdUpload(destID, dir, opid string) {
 	}
 	dest, _ := loadDestConfig()
 
-	files, err := filepath.Glob(filepath.Join(dir, "*"))
-	if err != nil || len(files) == 0 {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		printError("ERR_NO_FILES", "No files found to upload in "+dir)
+		return
+	}
+	var files []string
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		// os.ReadDir includes dotfiles (filepath.Glob's "*" would skip them).
+		files = append(files, filepath.Join(dir, e.Name()))
+	}
+	if len(files) == 0 {
 		printError("ERR_NO_FILES", "No files found to upload in "+dir)
 		return
 	}
@@ -816,7 +948,7 @@ func cmdUpload(destID, dir, opid string) {
 			return fail("ERR_UPLOAD", err)
 		}
 
-		u := uploader.NewUploader(api).WithPartSize(512 * 1024).WithThreads(4)
+		u := uploader.NewUploader(api).WithPartSize(cfgPartSize()).WithThreads(cfgThreads())
 		uploaded := []map[string]any{}
 
 		totalFiles := len(files)
@@ -825,9 +957,36 @@ func cmdUpload(destID, dir, opid string) {
 			if err != nil || stat.IsDir() {
 				continue
 			}
-
-			checksum, _ := computeSHA256(filePath)
 			fileName := filepath.Base(filePath)
+			label := uploadLabel()
+
+			// Opt-in encryption: store the ciphertext and record the plaintext
+			// identity in meta so a decrypting download can verify the original.
+			srcPath := filePath
+			logicalSize := stat.Size()
+			var extra map[string]any
+			if ageEncryptEnabled() {
+				encPath, plainSHA, plainSize, encErr := encryptFileToTemp(filePath)
+				if encErr != nil {
+					return fail("ERR_ENCRYPT", encErr)
+				}
+				defer os.Remove(encPath)
+				srcPath = encPath
+				logicalSize = plainSize
+				extra = map[string]any{
+					"encrypted":    true,
+					"orig_name":    fileName,
+					"plain_sha256": plainSHA,
+					"plain_size":   plainSize,
+				}
+			}
+
+			storedStat, err := os.Stat(srcPath)
+			if err != nil {
+				return fail("ERR_UPLOAD", err)
+			}
+			storedSize := storedStat.Size()
+			checksum, _ := computeSHA256(srcPath)
 
 			pct := int((float64(idx) / float64(totalFiles)) * 95)
 			if pct < 5 {
@@ -835,52 +994,52 @@ func cmdUpload(destID, dir, opid string) {
 			}
 			updateProgress(opid, fmt.Sprintf("telegram: %s", fileName), fileName, pct)
 
-			uploadFile, err := u.FromPath(ctx, filePath)
+			entry := map[string]any{
+				"name":      fileName,
+				"size":      logicalSize,
+				"sha256":    checksum,
+				"encrypted": extra != nil,
+			}
+
+			// A file over the per-file ceiling is split into parts + a manifest; the
+			// manifest's message id becomes its handle.
+			if needsSplit(storedSize) {
+				manifestID, partCount, err := uploadLargeFile(ctx, api, u, peer, srcPath, fileName, checksum, storedSize, label, opid, extra)
+				if err != nil {
+					return fail("ERR_UPLOAD", err)
+				}
+				entry["message_id"] = manifestID
+				entry["parts"] = partCount
+				uploaded = append(uploaded, entry)
+				continue
+			}
+
+			uploadFile, err := u.FromPath(ctx, srcPath)
 			if err != nil {
 				return fail("ERR_UPLOAD", fmt.Errorf("upload %s failed: %w", fileName, err))
 			}
 
 			metaMap := map[string]any{
 				"app":       fileName,
-				"size":      stat.Size(),
+				"size":      storedSize,
 				"sha256":    checksum,
 				"opid":      opid,
 				"timestamp": time.Now().UTC().Format(time.RFC3339),
 			}
-			if label := uploadLabel(); label != "" {
+			if label != "" {
 				metaMap["label"] = label
 			}
-			metaBytes, _ := json.Marshal(metaMap)
+			for k, v := range extra {
+				metaMap[k] = v
+			}
 
-			res, err := api.MessagesSendMedia(ctx, &tg.MessagesSendMediaRequest{
-				Peer: peer,
-				Media: &tg.InputMediaUploadedDocument{
-					File:     uploadFile,
-					MimeType: "application/octet-stream",
-					Attributes: []tg.DocumentAttributeClass{
-						&tg.DocumentAttributeFilename{
-							FileName: fileName,
-						},
-					},
-				},
-				Message:  string(metaBytes),
-				RandomID: rand.Int63(),
-			})
+			msgID, err := sendDoc(ctx, api, peer, uploadFile, fileName, metaMap)
 			if err != nil {
 				return fail("ERR_UPLOAD", fmt.Errorf("send media %s failed: %w", fileName, err))
 			}
 
-			msgID := extractMsgID(res)
-			if msgID == 0 {
-				return fail("ERR_UPLOAD", fmt.Errorf("send media %s: could not resolve stored message id", fileName))
-			}
-
-			uploaded = append(uploaded, map[string]any{
-				"name":       fileName,
-				"size":       stat.Size(),
-				"sha256":     checksum,
-				"message_id": msgID,
-			})
+			entry["message_id"] = msgID
+			uploaded = append(uploaded, entry)
 		}
 
 		updateProgress(opid, "telegram: upload complete", "", 100)
@@ -920,49 +1079,33 @@ func cmdListBackups(destID string) {
 			return fail("ERR_LIST", err)
 		}
 
-		history, err := api.MessagesGetHistory(ctx, &tg.MessagesGetHistoryRequest{
-			Peer:  peer,
-			Limit: 100,
-		})
-		if err != nil {
-			return fail("ERR_LIST", err)
-		}
-
 		backups := []map[string]any{}
-		if mod, ok := history.AsModified(); ok {
-			for _, mClass := range mod.GetMessages() {
-				msg, ok := mClass.(*tg.Message)
-				if !ok {
-					continue
-				}
-				mediaDoc, ok := msg.Media.(*tg.MessageMediaDocument)
-				if !ok {
-					continue
-				}
-				doc, ok := mediaDoc.Document.(*tg.Document)
-				if !ok {
-					continue
-				}
-
-				var fileName string
-				for _, attr := range doc.Attributes {
-					if fn, ok := attr.(*tg.DocumentAttributeFilename); ok {
-						fileName = fn.FileName
-						break
-					}
-				}
-
-				var meta map[string]any
-				_ = json.Unmarshal([]byte(msg.Message), &meta)
-
-				backups = append(backups, map[string]any{
-					"message_id": msg.ID,
-					"name":       fileName,
-					"size":       doc.Size,
-					"date":       msg.Date,
-					"meta":       meta,
-				})
+		if err := eachStoredDoc(ctx, api, peer, func(msgID, date int, doc *tg.Document, meta map[string]any) {
+			if isPartMeta(meta) {
+				return // parts belong to a manifest; not listed as standalone objects
 			}
+			entry := map[string]any{
+				"message_id": msgID,
+				"name":       docFileName(doc),
+				"size":       doc.Size,
+				"date":       date,
+				"meta":       meta,
+			}
+			// A manifest is shown as its logical object (original name/total size).
+			if isManifestMeta(meta) {
+				if n, ok := meta["name"].(string); ok {
+					entry["name"] = n
+				}
+				if s, ok := meta["size"].(float64); ok {
+					entry["size"] = int64(s)
+				}
+				if pc, ok := meta["part_count"].(float64); ok {
+					entry["parts"] = int(pc)
+				}
+			}
+			backups = append(backups, entry)
+		}); err != nil {
+			return fail("ERR_LIST", err)
 		}
 
 		printJSON(map[string]any{
@@ -1005,59 +1148,350 @@ func cmdDownload(destID, ref, outPath, opid string) {
 		if err != nil {
 			return fail("ERR_DOWNLOAD", err)
 		}
-
-		inputChannel, ok := peer.(*tg.InputPeerChannel)
-		if !ok {
-			return fail("ERR_DOWNLOAD", errors.New("invalid channel peer"))
-		}
-
-		res, err := api.ChannelsGetMessages(ctx, &tg.ChannelsGetMessagesRequest{
-			Channel: &tg.InputChannel{
-				ChannelID:  inputChannel.ChannelID,
-				AccessHash: inputChannel.AccessHash,
-			},
-			ID: []tg.InputMessageClass{
-				&tg.InputMessageID{ID: targetMsgID},
-			},
-		})
+		doc, meta, err := getDocByRef(ctx, api, peer, targetMsgID)
 		if err != nil {
 			return fail("ERR_DOWNLOAD", err)
 		}
 
-		var doc *tg.Document
-		if mod, ok := res.AsModified(); ok {
-			for _, mClass := range mod.GetMessages() {
-				if msg, ok := mClass.(*tg.Message); ok {
-					if mediaDoc, ok := msg.Media.(*tg.MessageMediaDocument); ok {
-						if d, ok := mediaDoc.Document.(*tg.Document); ok {
-							doc = d
-							break
-						}
+		// A manifest ref reassembles its parts; a single-file ref downloads directly.
+		if isManifestMeta(meta) {
+			m, err := manifestFromDoc(ctx, api, doc)
+			if err != nil {
+				return fail("ERR_DOWNLOAD", err)
+			}
+			encrypted := isEncryptedMeta(meta)
+			target := outPath
+			if encrypted {
+				if !ageDecryptAvailable() {
+					return fail("ERR_DECRYPT", errors.New("object is encrypted; set MTPROTO_STORE_AGE_PASSPHRASE or MTPROTO_STORE_AGE_IDENTITY"))
+				}
+				target = outPath + ".mtps-enc"
+			}
+			if err := downloadManifest(ctx, api, peer, m, target, opid); err != nil {
+				if errors.Is(err, errSHAMismatch) {
+					return fail("ERR_VERIFY", err)
+				}
+				return fail("ERR_DOWNLOAD", err)
+			}
+			if encrypted {
+				if err := decryptFile(target, outPath); err != nil {
+					_ = os.Remove(target)
+					return fail("ERR_DECRYPT", err)
+				}
+				_ = os.Remove(target)
+				if ps := plainSHAOf(meta); ps != "" {
+					if got, _ := computeSHA256(outPath); got != ps {
+						_ = os.Remove(outPath)
+						return fail("ERR_VERIFY", errors.New("plaintext sha256 mismatch after decrypt"))
 					}
 				}
 			}
+			printJSON(map[string]any{
+				"ok":        true,
+				"file":      outPath,
+				"size":      m.Size,
+				"verified":  true,
+				"decrypted": encrypted,
+				"sha256":    m.SHA256,
+				"parts":     m.PartCount,
+			})
+			return nil
 		}
 
-		if doc == nil {
-			return fail("ERR_DOWNLOAD", fmt.Errorf("message %d does not contain a document", targetMsgID))
+		if err := os.MkdirAll(filepath.Dir(outPath), 0755); err != nil {
+			return fail("ERR_DOWNLOAD", err)
 		}
-
-		_ = os.MkdirAll(filepath.Dir(outPath), 0755)
-
+		// Download to a temp file, verify, then rename: a failed or partial transfer
+		// never leaves a corrupt file at outPath, and the stored sha256 (when present)
+		// is checked before the file is published.
+		tmp := outPath + ".mtps-part"
 		loc := &tg.InputDocumentFileLocation{
 			ID:            doc.ID,
 			AccessHash:    doc.AccessHash,
 			FileReference: doc.FileReference,
 		}
-		d := downloader.NewDownloader().WithPartSize(512 * 1024)
-		if _, err := d.Download(api, loc).ToPath(ctx, outPath); err != nil {
+		d := downloader.NewDownloader().WithPartSize(cfgPartSize())
+		if _, err := d.Download(api, loc).WithThreads(cfgThreads()).ToPath(ctx, tmp); err != nil {
+			_ = os.Remove(tmp)
 			return fail("ERR_DOWNLOAD", fmt.Errorf("download failed: %w", err))
 		}
 
+		verified := false
+		want := expectedSHA(meta)
+		if want != "" {
+			got, hErr := computeSHA256(tmp)
+			if hErr != nil {
+				_ = os.Remove(tmp)
+				return fail("ERR_DOWNLOAD", hErr)
+			}
+			if got != want {
+				_ = os.Remove(tmp)
+				return fail("ERR_VERIFY", fmt.Errorf("sha256 mismatch: got %s, want %s", got, want))
+			}
+			verified = true
+		}
+		// Encrypted object: decrypt the verified ciphertext onto outPath and verify
+		// the plaintext sha; otherwise publish the file directly.
+		if isEncryptedMeta(meta) {
+			if !ageDecryptAvailable() {
+				_ = os.Remove(tmp)
+				return fail("ERR_DECRYPT", errors.New("object is encrypted; set MTPROTO_STORE_AGE_PASSPHRASE or MTPROTO_STORE_AGE_IDENTITY"))
+			}
+			if err := decryptFile(tmp, outPath); err != nil {
+				_ = os.Remove(tmp)
+				return fail("ERR_DECRYPT", err)
+			}
+			_ = os.Remove(tmp)
+			if ps := plainSHAOf(meta); ps != "" {
+				if got, _ := computeSHA256(outPath); got != ps {
+					_ = os.Remove(outPath)
+					return fail("ERR_VERIFY", errors.New("plaintext sha256 mismatch after decrypt"))
+				}
+			}
+			printJSON(map[string]any{
+				"ok":        true,
+				"file":      outPath,
+				"size":      doc.Size,
+				"verified":  true,
+				"decrypted": true,
+				"sha256":    want,
+			})
+			return nil
+		}
+
+		if err := os.Rename(tmp, outPath); err != nil {
+			_ = os.Remove(tmp)
+			return fail("ERR_DOWNLOAD", err)
+		}
+
 		printJSON(map[string]any{
-			"ok":   true,
-			"file": outPath,
-			"size": doc.Size,
+			"ok":       true,
+			"file":     outPath,
+			"size":     doc.Size,
+			"verified": verified,
+			"sha256":   want,
+		})
+		return nil
+	})
+	if err != nil {
+		emitRunError(err)
+	}
+}
+
+// cmdVerify streams a stored document straight into a hasher and compares the
+// result with the sha256 recorded in its caption, without writing the (possibly
+// huge) file to disk. Detects corruption or tampering of a stored object.
+func cmdVerify(destID, ref string) {
+	dest, _ := loadDestConfig()
+	msgID, err := strconv.Atoi(ref)
+	if err != nil || msgID <= 0 {
+		printError("ERR_INVALID_REF", "Reference must be a positive message ID")
+		return
+	}
+	client, err := createClient()
+	if err != nil {
+		printError("ERR_CLIENT", err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), cfgOpTimeout())
+	defer cancel()
+	err = client.Run(ctx, func(ctx context.Context) error {
+		api := client.API()
+		status, err := client.Auth().Status(ctx)
+		if err != nil || status == nil || !status.Authorized {
+			printError("ERR_NOT_AUTH", "Not authenticated with Telegram")
+			return nil
+		}
+		peer, err := parseChannelInputPeer(dest, destID, ctx, api)
+		if err != nil {
+			return fail("ERR_VERIFY", err)
+		}
+		doc, meta, err := getDocByRef(ctx, api, peer, msgID)
+		if err != nil {
+			return fail("ERR_VERIFY", err)
+		}
+		// A manifest verifies by hashing its reassembled parts, not the manifest blob.
+		if isManifestMeta(meta) {
+			m, err := manifestFromDoc(ctx, api, doc)
+			if err != nil {
+				return fail("ERR_VERIFY", err)
+			}
+			okv, err := verifyManifest(ctx, api, peer, m)
+			if err != nil {
+				return fail("ERR_VERIFY", err)
+			}
+			printJSON(map[string]any{
+				"ok":       true,
+				"verified": okv,
+				"expected": m.SHA256,
+				"size":     m.Size,
+				"parts":    m.PartCount,
+			})
+			return nil
+		}
+		want := expectedSHA(meta)
+		if want == "" {
+			printJSON(map[string]any{
+				"ok":       true,
+				"verified": false,
+				"size":     doc.Size,
+				"message":  "no stored sha256 to verify against",
+			})
+			return nil
+		}
+		h := sha256.New()
+		loc := &tg.InputDocumentFileLocation{
+			ID:            doc.ID,
+			AccessHash:    doc.AccessHash,
+			FileReference: doc.FileReference,
+		}
+		if _, err := downloader.NewDownloader().WithPartSize(cfgPartSize()).Download(api, loc).Stream(ctx, h); err != nil {
+			return fail("ERR_VERIFY", fmt.Errorf("stream failed: %w", err))
+		}
+		got := hex.EncodeToString(h.Sum(nil))
+		printJSON(map[string]any{
+			"ok":       true,
+			"verified": got == want,
+			"sha256":   got,
+			"expected": want,
+			"size":     doc.Size,
+		})
+		return nil
+	})
+	if err != nil {
+		emitRunError(err)
+	}
+}
+
+func parseVerifyArgs(args []string) (dest, ref, unknown string) {
+	dest = "telegram"
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--dest" || a == "-dest" {
+			if i+1 < len(args) {
+				dest = args[i+1]
+				i++
+			}
+		} else if strings.HasPrefix(a, "--dest=") || strings.HasPrefix(a, "-dest=") {
+			dest = strings.SplitN(a, "=", 2)[1]
+		} else if a == "--ref" || a == "-ref" {
+			if i+1 < len(args) {
+				ref = args[i+1]
+				i++
+			}
+		} else if strings.HasPrefix(a, "--ref=") || strings.HasPrefix(a, "-ref=") {
+			ref = strings.SplitN(a, "=", 2)[1]
+		} else if strings.HasPrefix(a, "-") {
+			if unknown == "" {
+				unknown = a
+			}
+		} else if ref == "" {
+			ref = a
+		}
+	}
+	return
+}
+
+// cmdMeta returns the stored metadata for one object by ref, without downloading
+// the payload: a cheap inspection of a single item.
+func cmdMeta(destID, ref string) {
+	dest, _ := loadDestConfig()
+	msgID, err := strconv.Atoi(ref)
+	if err != nil || msgID <= 0 {
+		printError("ERR_INVALID_REF", "Reference must be a positive message ID")
+		return
+	}
+	client, err := createClient()
+	if err != nil {
+		printError("ERR_CLIENT", err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	err = client.Run(ctx, func(ctx context.Context) error {
+		api := client.API()
+		status, err := client.Auth().Status(ctx)
+		if err != nil || status == nil || !status.Authorized {
+			printError("ERR_NOT_AUTH", "Not authenticated with Telegram")
+			return nil
+		}
+		peer, err := parseChannelInputPeer(dest, destID, ctx, api)
+		if err != nil {
+			return fail("ERR_META", err)
+		}
+		doc, meta, err := getDocByRef(ctx, api, peer, msgID)
+		if err != nil {
+			return fail("ERR_META", err)
+		}
+		entry := map[string]any{
+			"ok":         true,
+			"message_id": msgID,
+			"name":       docFileName(doc),
+			"size":       doc.Size,
+			"meta":       meta,
+		}
+		// For a manifest, surface the logical object (original name/total size).
+		if isManifestMeta(meta) {
+			if n, ok := meta["name"].(string); ok {
+				entry["name"] = n
+			}
+			if s, ok := meta["size"].(float64); ok {
+				entry["size"] = int64(s)
+			}
+			if pc, ok := meta["part_count"].(float64); ok {
+				entry["parts"] = int(pc)
+			}
+		}
+		printJSON(entry)
+		return nil
+	})
+	if err != nil {
+		emitRunError(err)
+	}
+}
+
+// cmdUsage reports how many objects and how many bytes the storage channel holds.
+func cmdUsage(destID string) {
+	dest, _ := loadDestConfig()
+	client, err := createClient()
+	if err != nil {
+		printError("ERR_CLIENT", err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), cfgOpTimeout())
+	defer cancel()
+	err = client.Run(ctx, func(ctx context.Context) error {
+		api := client.API()
+		status, err := client.Auth().Status(ctx)
+		if err != nil || status == nil || !status.Authorized {
+			printError("ERR_NOT_AUTH", "Not authenticated with Telegram")
+			return nil
+		}
+		peer, err := parseChannelInputPeer(dest, destID, ctx, api)
+		if err != nil {
+			return fail("ERR_LIST", err)
+		}
+		objects := 0
+		var bytesTotal int64
+		if err := eachStoredDoc(ctx, api, peer, func(msgID, date int, doc *tg.Document, meta map[string]any) {
+			if isPartMeta(meta) {
+				return // counted via its manifest's total size, not twice
+			}
+			objects++
+			if isManifestMeta(meta) {
+				if s, ok := meta["size"].(float64); ok {
+					bytesTotal += int64(s)
+					return
+				}
+			}
+			bytesTotal += doc.Size
+		}); err != nil {
+			return fail("ERR_LIST", err)
+		}
+		printJSON(map[string]any{
+			"ok":      true,
+			"objects": objects,
+			"bytes":   bytesTotal,
 		})
 		return nil
 	})
@@ -1201,6 +1635,18 @@ func parseListRemoteArgs(args []string) (dest, unknown string) {
 	return
 }
 
+func dedupInts(in []int) []int {
+	seen := make(map[int]bool, len(in))
+	out := make([]int, 0, len(in))
+	for _, v := range in {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 func cmdDelete(destID string, refs []int) {
 	if len(refs) == 0 {
 		printError("ERR_INVALID_REF", "at least one --ref <message_id> is required")
@@ -1229,18 +1675,42 @@ func cmdDelete(destID string, refs []int) {
 		if !ok {
 			return fail("ERR_DELETE", errors.New("invalid channel peer"))
 		}
-		if _, err := api.ChannelsDeleteMessages(ctx, &tg.ChannelsDeleteMessagesRequest{
+		// Expand any manifest ref into its part ids so deleting an object removes its
+		// parts too, not just the manifest (best-effort; a ref we cannot inspect is
+		// still deleted directly).
+		toDelete := append([]int(nil), refs...)
+		for _, r := range refs {
+			if doc, meta, err := getDocByRef(ctx, api, peer, r); err == nil && isManifestMeta(meta) {
+				if m, err := manifestFromDoc(ctx, api, doc); err == nil {
+					for _, p := range m.Parts {
+						toDelete = append(toDelete, p.MessageID)
+					}
+				}
+			}
+		}
+		toDelete = dedupInts(toDelete)
+
+		affected, err := api.ChannelsDeleteMessages(ctx, &tg.ChannelsDeleteMessagesRequest{
 			Channel: &tg.InputChannel{
 				ChannelID:  inputChannel.ChannelID,
 				AccessHash: inputChannel.AccessHash,
 			},
-			ID: refs,
-		}); err != nil {
+			ID: toDelete,
+		})
+		if err != nil {
 			return fail("ERR_DELETE", err)
 		}
+		affectedCount := 0
+		if affected != nil {
+			affectedCount = affected.PtsCount
+		}
+		// `deleted` echoes the requested ids; `affected` is how many the server
+		// actually removed (ids that did not exist do not count), so a caller can
+		// tell a full delete from a partial one.
 		printJSON(map[string]any{
-			"ok":      true,
-			"deleted": refs,
+			"ok":       true,
+			"deleted":  refs,
+			"affected": affectedCount,
 		})
 		return nil
 	})
@@ -1291,6 +1761,13 @@ func parseDeleteArgs(args []string) (dest string, refs []int, unknown, badRef st
 }
 
 func main() {
+	run()
+	if exitFailed {
+		os.Exit(1)
+	}
+}
+
+func run() {
 	if len(os.Args) < 2 {
 		printError("ERR_NO_COMMAND", "Subcommand required (send-code, sign-in, check-auth, init-storage, bot-login, upload, download, delete, list-remote, logout)")
 		os.Exit(1)
@@ -1360,6 +1837,30 @@ func main() {
 		}
 		cmdDownload(dest, ref, out, opid)
 
+	case "verify":
+		dest, ref, bad := parseVerifyArgs(args)
+		if bad != "" {
+			printError("ERR_INVALID_ARGS", "unknown flag: "+bad)
+			return
+		}
+		cmdVerify(dest, ref)
+
+	case "meta":
+		dest, ref, bad := parseVerifyArgs(args)
+		if bad != "" {
+			printError("ERR_INVALID_ARGS", "unknown flag: "+bad)
+			return
+		}
+		cmdMeta(dest, ref)
+
+	case "usage":
+		dest, bad := parseListRemoteArgs(args)
+		if bad != "" {
+			printError("ERR_INVALID_ARGS", "unknown flag: "+bad)
+			return
+		}
+		cmdUsage(dest)
+
 	case "delete":
 		dest, refs, bad, badRef := parseDeleteArgs(args)
 		if bad != "" {
@@ -1373,9 +1874,13 @@ func main() {
 		cmdDelete(dest, refs)
 
 	case "bot-login":
-		fs := flag.NewFlagSet("bot-login", flag.ExitOnError)
+		fs := flag.NewFlagSet("bot-login", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
 		token := fs.String("token", "", "Bot token")
-		_ = fs.Parse(args)
+		if err := fs.Parse(args); err != nil {
+			printError("ERR_INVALID_ARGS", err.Error())
+			return
+		}
 		cmdBotLogin(*token)
 
 	case "logout":

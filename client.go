@@ -1,0 +1,91 @@
+// ======================================================================
+//  MTPROTO-STORE  ::  Telegram as unlimited object storage over MTProto
+//  A single self-contained CLI: log in, upload, download, list.
+//
+//  Copyright (C) 2026  Ash (@ash-iir) & VictorGabriel7Dev
+//  SPDX-License-Identifier: AGPL-3.0-or-later
+//  Originally authored by @ash-iir; full credit for the original work goes to its author.
+//
+//  Free software under the GNU AGPL v3 or later. NETWORK COPYLEFT: run a
+//  modified version, even as a service, and you MUST offer its source.
+//
+//  Site      : https://victorgabriel.dev
+//  Source    : https://github.com/VictorGabriel7Dev/mtproto-store
+//  GitHub    : @VictorGabriel7Dev https://github.com/VictorGabriel7Dev
+//  Telegram  : @VictorGabriel_Dev https://t.me/VictorGabriel_Dev
+//  Discord   : @VictorGabriel.dev https://discord.com/users/1481407654458036265
+//  LinkedIn  : in/victorgabriel-dev https://www.linkedin.com/in/victorgabriel-dev
+//  Instagram : @VictorGabriel_Dev https://www.instagram.com/VictorGabriel_Dev
+//  WhatsApp  : @VictorGabriel_Dev https://wa.me/@VictorGabriel_Dev
+//  E-mail    : contato@victorgabriel.dev
+// ======================================================================
+
+package main
+
+import (
+	"context"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gotd/td/bin"
+	"github.com/gotd/td/telegram"
+	"github.com/gotd/td/tg"
+	"github.com/gotd/td/tgerr"
+)
+
+// envInt reads a positive integer from an environment variable, falling back to
+// def when unset or invalid. Used for the tunable transfer knobs below.
+func envInt(name string, def int) int {
+	if v := strings.TrimSpace(os.Getenv(name)); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	return def
+}
+
+// Tunable transfer knobs (env), with safe defaults. A host can raise threads or
+// part size for throughput, or extend the timeout for very large transfers on a
+// slow link.
+func cfgThreads() int  { return envInt("MTPROTO_STORE_THREADS", 4) }
+func cfgPartSize() int { return envInt("MTPROTO_STORE_PART_KB", 512) * 1024 }
+func cfgOpTimeout() time.Duration {
+	return time.Duration(envInt("MTPROTO_STORE_TIMEOUT_SEC", 1800)) * time.Second
+}
+
+// floodWaitMiddleware transparently honors Telegram's FLOOD_WAIT: on a rate-limit
+// error it sleeps the server-requested duration (plus a small margin) and retries,
+// so a long bulk transfer survives throttling instead of aborting on the first
+// throttle. Bounded by a retry count and a per-wait cap so it can never hang.
+func floodWaitMiddleware(maxRetries int, maxWait time.Duration) telegram.Middleware {
+	return telegram.MiddlewareFunc(func(next tg.Invoker) telegram.InvokeFunc {
+		return func(ctx context.Context, input bin.Encoder, output bin.Decoder) error {
+			for attempt := 0; ; attempt++ {
+				err := next.Invoke(ctx, input, output)
+				if err == nil {
+					return nil
+				}
+				d, ok := tgerr.AsFloodWait(err)
+				if !ok || attempt >= maxRetries || d > maxWait {
+					return err
+				}
+				t := time.NewTimer(d + time.Second)
+				select {
+				case <-t.C:
+				case <-ctx.Done():
+					t.Stop()
+					return ctx.Err()
+				}
+			}
+		}
+	})
+}
+
+// clientMiddlewares is the middleware stack wrapping every RPC.
+func clientMiddlewares() []telegram.Middleware {
+	return []telegram.Middleware{
+		floodWaitMiddleware(5, 5*time.Minute),
+	}
+}

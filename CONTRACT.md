@@ -46,22 +46,38 @@ Resolves the private storage channel, in this order: (1) `--channel-id` pins a s
 ### `upload --dir <path> [--dest telegram] [--opid <id>]`
 Uploads every file in the directory `<path>` as chunked documents into the storage channel. `--opid`, if given, makes the command write progress to `logs/progress-<opid>.json` (percent/phase), so a host can poll a long transfer.
 If `MTPROTO_STORE_LABEL` is set, its value is stored as `label` in each uploaded item's caption metadata (the `meta` that `list-remote` returns), so a host can attach a human-readable name without putting it in the file name. Unset: no `label` key, exactly as before.
-- **Success:** `{ "ok": true, "uploaded": [ { "name": "<file>", "size": <bytes>, "sha256": "<hex>", "message_id": <int> }, … ] }` (empty `[]` if the directory held no regular files)
-- **Errors:** `ERR_INVALID_ARGS`, `ERR_NO_FILES`, `ERR_NOT_AUTH`, `ERR_UPLOAD`, `ERR_CLIENT`
+A file larger than the per-file ceiling (`MTPROTO_STORE_CHUNK_MB`, default 1900 MiB) is split into part documents plus a manifest document; the manifest's `message_id` is the handle, and its `uploaded` entry carries `"parts": <int>`. Optional client-side encryption is opt-in (off by default, byte-identical): set `MTPROTO_STORE_AGE_PASSPHRASE` (symmetric) or `MTPROTO_STORE_AGE_RECIPIENT` (age X25519 public key) to store ciphertext; the caption records `encrypted:true` and the plaintext sha256/size. See README for the full environment table.
+- **Success:** `{ "ok": true, "uploaded": [ { "name": "<file>", "size": <bytes>, "sha256": "<hex>", "message_id": <int>, "encrypted": <bool>, "parts"?: <int> }, … ] }` (empty `[]` if the directory held no regular files)
+- **Errors:** `ERR_INVALID_ARGS`, `ERR_NO_FILES`, `ERR_NOT_AUTH`, `ERR_ENCRYPT`, `ERR_UPLOAD`, `ERR_CLIENT`
 
 ### `download --ref <message_id> --out <path> [--dest telegram] [--opid <id>]`
-Downloads a stored document (identified by its `message_id`, as returned by `list-remote`/`upload`) to `--out`.
-- **Success:** `{ "ok": true, "file": "<out path>", "size": <bytes> }`
-- **Errors:** `ERR_INVALID_ARGS`, `ERR_INVALID_REF`, `ERR_NOT_AUTH`, `ERR_DOWNLOAD`, `ERR_CLIENT`
+Downloads a stored document (identified by its `message_id`, as returned by `list-remote`/`upload`) to `--out`. The download is atomic: bytes land in a temp file and are renamed onto `--out` only after the transfer completes, and when the caption carries a `sha256` it is verified before the file is published (a mismatch fails with `ERR_VERIFY` and leaves no file). A manifest ref reassembles its parts, verifying each part and the whole. An encrypted object is decrypted onto `--out` (needs `MTPROTO_STORE_AGE_PASSPHRASE` or `MTPROTO_STORE_AGE_IDENTITY`); its plaintext sha256 is verified after decryption.
+- **Success:** `{ "ok": true, "file": "<out path>", "size": <bytes>, "verified": <bool>, "sha256": "<hex>", "decrypted"?: <bool>, "parts"?: <int> }`
+- **Errors:** `ERR_INVALID_ARGS`, `ERR_INVALID_REF`, `ERR_NOT_AUTH`, `ERR_DOWNLOAD`, `ERR_VERIFY`, `ERR_DECRYPT`, `ERR_CLIENT`
+
+### `verify --ref <message_id> [--dest telegram]`
+Streams a stored document into a hasher and compares the result with the `sha256` recorded in its caption, without writing the file to disk. Detects corruption or tampering of a stored object.
+- **Success:** `{ "ok": true, "verified": <bool>, "sha256": "<hex>", "expected": "<hex>", "size": <bytes> }` (`verified: false` with a `message` when there is no stored sha256 to check against)
+- **Errors:** `ERR_INVALID_ARGS`, `ERR_INVALID_REF`, `ERR_NOT_AUTH`, `ERR_VERIFY`, `ERR_CLIENT`
 
 ### `delete --ref <message_id>[,<id>...] [--dest telegram]`
 Deletes one or more stored items by `message_id` (comma-separated for a batch, e.g. `--ref 2,5,7`).
-- **Success:** `{ "ok": true, "deleted": [ <int>, … ] }`
+- **Success:** `{ "ok": true, "deleted": [ <int>, … ], "affected": <int> }` (`deleted` echoes the requested ids; `affected` is how many the server actually removed)
 - **Errors:** `ERR_INVALID_ARGS`, `ERR_INVALID_REF`, `ERR_NOT_AUTH`, `ERR_DELETE`, `ERR_CLIENT`
 
 ### `list-remote` (alias `list-backups`) `[--dest telegram]`
 Lists the documents stored in the channel.
 - **Success:** `{ "ok": true, "backups": [ { "message_id": <int>, "name": "<file>", "size": <bytes>, "date": <unix>, "meta": {…} }, … ] }`
+- **Errors:** `ERR_INVALID_ARGS`, `ERR_NOT_AUTH`, `ERR_LIST`, `ERR_CLIENT`
+
+### `meta --ref <message_id> [--dest telegram]`
+Returns the stored metadata (caption `meta`, filename, size) for one object, without downloading its payload.
+- **Success:** `{ "ok": true, "message_id": <int>, "name": "<file>", "size": <bytes>, "meta": {…} }`
+- **Errors:** `ERR_INVALID_ARGS`, `ERR_INVALID_REF`, `ERR_NOT_AUTH`, `ERR_META`, `ERR_CLIENT`
+
+### `usage [--dest telegram]`
+Reports how many objects and bytes the storage channel holds (walks the full paginated history).
+- **Success:** `{ "ok": true, "objects": <int>, "bytes": <int> }`
 - **Errors:** `ERR_INVALID_ARGS`, `ERR_NOT_AUTH`, `ERR_LIST`, `ERR_CLIENT`
 
 ### `logout`
@@ -85,7 +101,11 @@ Drops the local session.
 | `ERR_INIT_STORAGE` | Could not create or resolve the storage channel |
 | `ERR_UPLOAD` | Upload failed mid-transfer |
 | `ERR_DOWNLOAD` | Download failed |
+| `ERR_VERIFY` | Downloaded bytes did not match the stored sha256 |
 | `ERR_LIST` | Listing the channel failed |
+| `ERR_META` | Could not fetch the object's metadata |
+| `ERR_ENCRYPT` | Could not encrypt the payload (bad age recipient or passphrase) |
+| `ERR_DECRYPT` | Object is encrypted and could not be decrypted (missing or wrong key) |
 | `ERR_DELETE` | Deleting one or more messages failed |
 | `ERR_CLIENT` | MTProto client could not be created or connected |
 

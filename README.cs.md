@@ -15,9 +15,16 @@
 - Přihlásí se k **uživatelskému účtu** Telegramu (telefonní číslo -> přihlašovací kód -> volitelné heslo 2FA), přičemž emuluje oficiálního klienta Telegram Desktop, což udržuje relace stabilní a zabraňuje konfliktům odhlášení s jinými klienty.
 - Ukládá libovolné soubory jako **nahrávání rozdělená na části** v soukromém kanálu a obchází tak limity velikosti pro boty (až 2 GB na soubor nebo 4 GB s Telegram Premium).
 - Vytváří nebo znovu používá vlastní soukromý **kanál úložiště**, označený konfigurovatelnou příponou, takže pracuje vždy jen s vlastními kanály.
-- Streamuje stahování zpět, vypisuje uložené položky a tiskne strojově čitelný JSON na stdout pro snadné skriptování.
+- Rozděluje soubory **libovolné velikosti** na více dokumentů propojených manifestem, takže strop na jeden soubor nikdy neomezuje jediný objekt; části se při stahování znovu složí a ověří na integritu.
+- Ověřuje integritu pomocí uloženého **sha256** (kontroluje se automaticky při stahování; příkaz `verify` znovu ověří uložený objekt bez jeho stažení).
+- Volitelné **šifrování na straně klienta** pomocí [age](https://age-encryption.org) (dobrovolné, ve výchozím stavu vypnuté), což zachovává obsah soukromý před serverem.
+- Streamuje stahování zpět, vypisuje uložené položky, odolává omezování FLOOD_WAIT a tiskne strojově čitelný JSON na stdout (nenulový návratový kód při chybě) pro snadné skriptování.
 
 Postaveno na [`gotd/td`](https://github.com/gotd/td) (čistý Go MTProto).
+
+## Instalace
+
+Stáhněte si předpřipravený binární soubor pro svou platformu z [posledního vydání](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) - Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) a Windows (amd64, arm64), přičemž každé vydání dodává i `SHA256SUMS.txt`. Statické binární soubory pro Linux běží i na Androidu. Nebo sestavte ze zdrojového kódu (níže).
 
 ## Sestavení
 
@@ -53,9 +60,12 @@ Každý příkaz vytiskne jediný objekt JSON na stdout (`"ok": true | false`).
 | `check-auth` (alias `status`) | Nahlásit stav ověření |
 | `init-storage [--title <title>] [--channel-id <id>]` | Vytvořit nebo znovu použít soukromý kanál úložiště |
 | `upload --dir <path> [flags]` | Nahraje soubory z adresáře po částech |
-| `download --ref <id> --out <path> [flags]` | Stáhnout uložený archiv |
-| `delete --ref <id>[,<id>...]` | Smaže jednu nebo více uložených položek |
+| `download --ref <id> --out <path> [flags]` | Stáhnout uložený objekt (znovu složený a s ověřenou integritou) |
+| `verify --ref <id>` | Znovu ověřit sha256 uloženého objektu bez jeho stažení |
+| `delete --ref <id>[,<id>...]` | Smazat jednu nebo více uložených položek (i části rozděleného objektu) |
 | `list-remote` (alias `list-backups`) | Vypsat uložené položky |
+| `meta --ref <id>` | Zobrazit uložená metadata jedné položky bez stažení |
+| `usage` | Nahlásit, kolik objektů a bajtů je uloženo |
 | `logout` | Zrušit místní relaci |
 
 ## Konfigurace (prostředí)
@@ -67,6 +77,15 @@ Každý příkaz vytiskne jediný objekt JSON na stdout (`"ok": true | false`).
 | `MTPROTO_STORE_LABEL` | - | Volitelný název uložený jako `label` v metadatech každé nahrané položky (vrací ho `list-remote`) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | Váš vlastní `api_id` z my.telegram.org |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | Váš vlastní `api_hash` |
+| `MTPROTO_STORE_CHUNK_MB` | `1900` | Maximum MiB na část; větší soubor se rozdělí na části plus manifest |
+| `MTPROTO_STORE_THREADS` | `4` | Paralelní přenosová vlákna |
+| `MTPROTO_STORE_PART_KB` | `512` | Velikost přenosové části, v KiB |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Časový limit na operaci, v sekundách |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | - | Volitelné heslo [age](https://age-encryption.org) (symetricky: šifruje i dešifruje) |
+| `MTPROTO_STORE_AGE_RECIPIENT` | - | Veřejný klíč(e) age X25519, pro který se šifruje (asymetricky) |
+| `MTPROTO_STORE_AGE_IDENTITY` | - | Tajný klíč age X25519 nebo cesta k němu pro dešifrování |
+
+**Poznámka k šifrování:** kanály Telegramu nejsou šifrovány end-to-end. Nastavte `MTPROTO_STORE_AGE_PASSPHRASE` (nebo příjemce), abyste ukládali šifrovaný text; obsah je pak soukromý před serverem, i když metadata popisku (název, velikosti) nikoli. Heslo/klíč uchovávejte v bezpečí: bez něj nelze zašifrované objekty obnovit.
 
 **Poznámka k podmínkám služby:** vestavěné výchozí hodnoty emulují oficiálního klienta Telegram Desktop. Pro vlastní nasazení získejte a nastavte vlastní `api_id` / `api_hash` na <https://my.telegram.org> a prostudujte si podmínky služby Telegramu. Nesete odpovědnost za to, jak svůj účet používáte.
 

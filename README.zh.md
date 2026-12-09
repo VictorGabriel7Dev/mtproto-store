@@ -15,9 +15,16 @@
 - 登录 Telegram **用户账户**（手机号 -> 登录验证码 -> 可选的两步验证密码），模拟官方 Telegram Desktop 客户端，从而保持会话稳定，并避免与其他客户端发生登出冲突。
 - 以**分块上传**的方式将任意文件存储在私有频道中，绕过 bot 的大小限制（每个文件最多 2 GB，使用 Telegram Premium 时最多 4 GB）。
 - 创建或复用自己的私有**存储频道**，并用可配置的后缀标记，因此它只会操作自己的频道。
-- 流式下载数据，列出已存储的项目，并在 stdout 上打印机器可读的 JSON，便于脚本处理。
+- 将**任意大小**的文件拆分到由清单关联的多个文档中，因此单文件上限绝不会限制单个对象；各分块在下载时重新组装并校验完整性。
+- 使用已存储的 **sha256** 校验完整性（下载时自动校验；`verify` 命令可在不下载的情况下重新校验已存储的对象）。
+- 可选的基于 [age](https://age-encryption.org) 的**客户端加密**（可选启用，默认关闭），使载荷对服务器保持私密。
+- 流式下载数据，列出已存储的项目，抵御 FLOOD_WAIT 限流，并在 stdout 上打印机器可读的 JSON（出错时以非零状态退出），便于脚本处理。
 
 基于 [`gotd/td`](https://github.com/gotd/td)（纯 Go 实现的 MTProto）构建。
+
+## 安装
+
+从[最新发行版](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest)下载适用于你平台的预构建二进制文件 - 支持 Linux（arm64、armv7、amd64、386）、macOS（amd64、arm64）和 Windows（amd64、arm64），每个发行版还附带 `SHA256SUMS.txt`。静态 Linux 二进制文件也可在 Android 上运行。或从源码构建（见下文）。
 
 ## 构建
 
@@ -53,9 +60,12 @@ MTProto 栈（`gotd/td` 加上一个模拟 Telegram Desktop 的 TLS 伪装解析
 | `check-auth`（别名 `status`） | 报告认证状态 |
 | `init-storage [--title <title>] [--channel-id <id>]` | 创建或复用私有存储频道 |
 | `upload --dir <path> [flags]` | 将目录中的文件分块上传 |
-| `download --ref <id> --out <path> [flags]` | 下载已存储的归档 |
-| `delete --ref <id>[,<id>...]` | 删除一个或多个已存储的项目 |
+| `download --ref <id> --out <path> [flags]` | 下载已存储的对象（重新组装并经过完整性校验） |
+| `verify --ref <id>` | 不下载即重新校验已存储对象的 sha256 |
+| `delete --ref <id>[,<id>...]` | 删除一个或多个已存储的项目（包括分块对象的各个分块） |
 | `list-remote`（别名 `list-backups`） | 列出已存储的项目 |
+| `meta --ref <id>` | 不下载即显示某个项目的已存储元数据 |
+| `usage` | 报告已存储的对象数量和字节数 |
 | `logout` | 丢弃本地会话 |
 
 ## 配置（环境变量）
@@ -67,6 +77,15 @@ MTProto 栈（`gotd/td` 加上一个模拟 Telegram Desktop 的 TLS 伪装解析
 | `MTPROTO_STORE_LABEL` | - | 可选名称,以 `label` 保存在每个上传项目的元数据中(由 `list-remote` 返回) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | 你自己的 `api_id`，来自 my.telegram.org |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | 你自己的 `api_hash` |
+| `MTPROTO_STORE_CHUNK_MB` | `1900` | 每个分块的最大 MiB；更大的文件会被拆分为多个分块加一个清单 |
+| `MTPROTO_STORE_THREADS` | `4` | 并行传输线程数 |
+| `MTPROTO_STORE_PART_KB` | `512` | 传输分片大小（以 KiB 为单位） |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | 每次操作的超时（以秒为单位） |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | - | 可选启用的 age 口令（对称：加密与解密） |
+| `MTPROTO_STORE_AGE_RECIPIENT` | - | 用于加密的 age X25519 公钥（非对称） |
+| `MTPROTO_STORE_AGE_IDENTITY` | - | 用于解密的 age X25519 私钥，或其路径 |
+
+**加密说明：** Telegram 频道并非端到端加密。设置 `MTPROTO_STORE_AGE_PASSPHRASE`（或一个接收者）即可存储密文；此时载荷对服务器保持私密，但标题元数据（名称、大小）并不私密。请妥善保管口令/密钥：没有它，加密的对象将无法恢复。
 
 **服务条款说明：** 内置默认值模拟官方 Telegram Desktop 客户端。对于你自己的部署，请在 <https://my.telegram.org> 获取并设置你自己的 `api_id` / `api_hash`，并查阅 Telegram 的服务条款。你需要为如何使用自己的账户负责。
 

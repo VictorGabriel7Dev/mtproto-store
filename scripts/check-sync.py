@@ -17,14 +17,19 @@
 #  E-mail    : contato@victorgabriel.dev
 # ======================================================================
 """
-Fails (exit 1) if:
-  - a CLI verb exists in main.go's switch but is not documented in CONTRACT.md
-    (or vice versa), aliases included;
-  - an ERR_* / 2FA_REQUIRED code is emitted in main.go but not in CONTRACT.md
-    (or vice versa);
+Fails (exit 1) if the docs drift from the binary:
+  - a CLI verb exists in the switch but is not documented in CONTRACT.md (or
+    vice versa), aliases included;
+  - an ERR_* / 2FA_REQUIRED code is emitted in code but not in CONTRACT.md (or
+    vice versa);
+  - a command flag parsed in code is not documented in CONTRACT.md;
+  - an MTPROTO_STORE_* environment variable read in code is not documented in
+    README.md;
+  - a translated README is missing a command row present in the reference;
   - any upstream branding leaks into a tracked file.
-This is the durable answer to the recurring "docs drifted from the binary" bug.
+The binary is read across every non-test .go file, not just main.go.
 """
+import glob
 import os
 import re
 import subprocess
@@ -33,11 +38,13 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 
-code = open("main.go", encoding="utf-8").read()
+code = "\n".join(open(f, encoding="utf-8").read()
+                 for f in sorted(glob.glob("*.go")) if not f.endswith("_test.go"))
 contract = open("CONTRACT.md", encoding="utf-8").read()
+readme = open("README.md", encoding="utf-8").read()
 fail = []
 
-# --- CLI verbs: switch(main.go) vs ### headings + "alias `x`" (CONTRACT) ---
+# --- CLI verbs: switch cases vs ### headings + "alias `x`" (CONTRACT) ---
 verbs_code = set()
 for m in re.findall(r'\n\tcase ((?:"[a-z0-9-]+"(?:, )?)+):', code):
     verbs_code |= set(re.findall(r'"([a-z0-9-]+)"', m))
@@ -48,9 +55,7 @@ if verbs_code - verbs_doc:
 if verbs_doc - verbs_code:
     fail.append("verb(s) in CONTRACT.md but missing from code: %s" % sorted(verbs_doc - verbs_code))
 
-# --- error codes ---
-# Codes reach stdout three ways: printError(code, ...) directly, a literal
-# "code" field in a JSON map, and fail(code, err) -> emitRunError -> printError.
+# --- error codes: printError(code), fail(code), a literal "code" field, 2FA ---
 errs_code = set(re.findall(r'printError\("([A-Z0-9_]+)"', code))
 errs_code |= set(re.findall(r'\bfail\("([A-Z0-9_]+)"', code))
 errs_code |= set(re.findall(r'"code":\s*"([A-Z0-9_]+)"', code))
@@ -61,6 +66,21 @@ if errs_code - errs_doc:
     fail.append("error code(s) in code but missing from CONTRACT.md: %s" % sorted(errs_code - errs_doc))
 if errs_doc - errs_code:
     fail.append("error code(s) in CONTRACT.md but missing from code: %s" % sorted(errs_doc - errs_code))
+
+# --- command flags: parsed in code (fs.String and "--x" literals) must be in CONTRACT ---
+flags_code = set(re.findall(r'fs\.String\("([a-z][a-z0-9-]*)"', code))
+flags_code |= set(re.findall(r'"--([a-z][a-z0-9-]*)"', code))
+flags_doc = set(re.findall(r'--([a-z][a-z0-9-]*)', contract))
+missing_flags = flags_code - flags_doc
+if missing_flags:
+    fail.append("flag(s) parsed in code but missing from CONTRACT.md: %s" % sorted(missing_flags))
+
+# --- environment variables read in code must be documented in README.md ---
+env_code = set(re.findall(r'MTPROTO_STORE_[A-Z0-9_]+', code))
+env_doc = set(re.findall(r'MTPROTO_STORE_[A-Z0-9_]+', readme))
+missing_env = env_code - env_doc
+if missing_env:
+    fail.append("env var(s) read in code but missing from README.md: %s" % sorted(missing_env))
 
 # --- no upstream branding in any tracked file ---
 tracked = subprocess.check_output(["git", "ls-files"]).decode().split()

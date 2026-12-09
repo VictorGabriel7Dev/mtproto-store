@@ -15,9 +15,16 @@ Inget Python, inget bot-API, ingen extern körmiljö. En enda statisk Go-binär 
 - Loggar in på ett Telegram-**användarkonto** (telefonnummer -> inloggningskod -> valfritt 2FA-lösenord) och emulerar den officiella Telegram Desktop-klienten, vilket håller sessionerna stabila och undviker utloggningskonflikter med andra klienter.
 - Lagrar godtyckliga filer som **uppdelade uppladdningar** i en privat kanal och kringgår botens storleksgränser (upp till 2 GB per fil, eller 4 GB med Telegram Premium).
 - Skapar eller återanvänder sin egen privata **lagringskanal**, märkt med ett konfigurerbart suffix så att den bara rör sina egna kanaler.
-- Strömmar tillbaka nedladdningar, listar lagrade objekt och skriver ut maskinläsbar JSON på stdout för enkel skriptning.
+- Delar upp filer **av valfri storlek** över flera dokument som binds samman av ett manifest, så att taket per fil aldrig begränsar ett enskilt objekt; delarna sätts ihop igen och integritetskontrolleras vid nedladdning.
+- Verifierar integriteten med en lagrad **sha256** (kontrolleras automatiskt vid nedladdning; kommandot `verify` kontrollerar ett lagrat objekt på nytt utan att ladda ner det).
+- Valfri **klientsidig kryptering** med [age](https://age-encryption.org) (tillval, av som standard), som håller nyttolasterna privata från servern.
+- Strömmar tillbaka nedladdningar, listar lagrade objekt, står emot FLOOD_WAIT-strypning och skriver ut maskinläsbar JSON på stdout (nollskild avslutningskod vid fel) för enkel skriptning.
 
 Byggd på [`gotd/td`](https://github.com/gotd/td) (ren Go-MTProto).
+
+## Installation
+
+Ladda ner en förbyggd binär för din plattform från den [senaste releasen](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) - Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) och Windows (amd64, arm64), och varje release levererar även `SHA256SUMS.txt`. De statiska Linux-binärerna körs även på Android. Eller bygg från källkod (nedan).
 
 ## Bygga
 
@@ -53,9 +60,12 @@ Varje kommando skriver ut ett enda JSON-objekt till stdout (`"ok": true | false`
 | `check-auth` (alias `status`) | Rapportera autentiseringstillstånd |
 | `init-storage [--title <title>] [--channel-id <id>]` | Skapa eller återanvänd den privata lagringskanalen |
 | `upload --dir <path> [flags]` | Laddar upp filerna i en katalog i delar |
-| `download --ref <id> --out <path> [flags]` | Ladda ner ett lagrat arkiv |
-| `delete --ref <id>[,<id>...]` | Tar bort ett eller flera lagrade objekt |
+| `download --ref <id> --out <path> [flags]` | Ladda ner ett lagrat objekt (sätts ihop igen och integritetsverifieras) |
+| `verify --ref <id>` | Kontrollera ett lagrat objekts sha256 på nytt utan att ladda ner det |
+| `delete --ref <id>[,<id>...]` | Ta bort ett eller flera lagrade objekt (även delarna av ett uppdelat objekt) |
 | `list-remote` (alias `list-backups`) | Lista lagrade objekt |
+| `meta --ref <id>` | Visa ett objekts lagrade metadata utan att ladda ner |
+| `usage` | Rapportera hur många objekt och byte som lagras |
 | `logout` | Släpp den lokala sessionen |
 
 ## Konfiguration (miljö)
@@ -67,6 +77,15 @@ Varje kommando skriver ut ett enda JSON-objekt till stdout (`"ok": true | false`
 | `MTPROTO_STORE_LABEL` | - | Valfritt namn som sparas som `label` i metadata för varje uppladdat objekt (returneras av `list-remote`) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | Ditt eget `api_id` från my.telegram.org |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | Ditt eget `api_hash` |
+| `MTPROTO_STORE_CHUNK_MB` | `1900` | Max MiB per del; en större fil delas upp i delar plus ett manifest |
+| `MTPROTO_STORE_THREADS` | `4` | Parallella överföringstrådar |
+| `MTPROTO_STORE_PART_KB` | `512` | Överföringens delstorlek, i KiB |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Tidsgräns per operation, i sekunder |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | - | Valfri [age](https://age-encryption.org)-lösenfras (symmetrisk: krypterar och dekrypterar) |
+| `MTPROTO_STORE_AGE_RECIPIENT` | - | age X25519-publik(a) nyckel(nycklar) att kryptera till (asymmetriskt) |
+| `MTPROTO_STORE_AGE_IDENTITY` | - | age X25519-hemlig nyckel, eller en sökväg till en, för att dekryptera |
+
+**Krypteringsnot:** Telegram-kanaler är inte totalsträckskrypterade. Ange `MTPROTO_STORE_AGE_PASSPHRASE` (eller en mottagare) för att lagra chiffertext; nyttolasten är då privat från servern, men bildtextens metadata (namn, storlekar) är det inte. Håll lösenfrasen/nyckeln säker: utan den kan krypterade objekt inte återställas.
 
 **Villkor för tjänsten (not):** de inbyggda standardvärdena emulerar den officiella Telegram Desktop-klienten. För dina egna driftsättningar, skaffa och ange ditt eget `api_id` / `api_hash` på <https://my.telegram.org> och läs igenom Telegrams användarvillkor. Du är ansvarig för hur du använder ditt konto.
 

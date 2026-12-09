@@ -15,9 +15,16 @@ Sin Python, sin API de bot, sin entorno de ejecución externo. Un único binario
 - Inicia sesión en una **cuenta de usuario** de Telegram (número de teléfono -> código de inicio de sesión -> contraseña 2FA opcional), emulando el cliente oficial Telegram Desktop, lo que mantiene las sesiones estables y evita conflictos de cierre de sesión con otros clientes.
 - Almacena archivos arbitrarios como **subidas fragmentadas** en un canal privado, sorteando los límites de tamaño de los bots (hasta 2 GB por archivo, o 4 GB con Telegram Premium).
 - Crea o reutiliza su propio **canal de almacenamiento** privado, marcado con un sufijo configurable para tocar únicamente sus propios canales.
-- Transmite las descargas de vuelta, lista los elementos almacenados e imprime JSON legible por máquina en stdout para facilitar la automatización.
+- Divide archivos **de cualquier tamaño** en varios documentos ligados por un manifiesto, de modo que el techo por archivo nunca limita un único objeto; las partes se reensamblan y se les verifica la integridad en la descarga.
+- Verifica la integridad con un **sha256** almacenado (comprobado automáticamente en la descarga; un comando `verify` vuelve a comprobar un objeto almacenado sin descargarlo).
+- **Cifrado del lado del cliente** opcional con [age](https://age-encryption.org) (opt-in, desactivado de forma predeterminada), manteniendo los datos privados frente al servidor.
+- Transmite las descargas de vuelta, lista los elementos almacenados, resiste la limitación por FLOOD_WAIT e imprime JSON legible por máquina en stdout (salida distinta de cero en caso de error) para facilitar la automatización.
 
 Construido sobre [`gotd/td`](https://github.com/gotd/td) (MTProto puro en Go).
+
+## Instalación
+
+Descarga un binario precompilado para tu plataforma desde la [última versión](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) - Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) y Windows (amd64, arm64), y cada versión incluye también `SHA256SUMS.txt`. Los binarios estáticos de Linux también se ejecutan en Android. O compila desde el código fuente (abajo).
 
 ## Compilación
 
@@ -53,9 +60,12 @@ Cada comando imprime un único objeto JSON en stdout (`"ok": true | false`).
 | `check-auth` (alias `status`) | Informa el estado de autenticación |
 | `init-storage [--title <title>] [--channel-id <id>]` | Crea o reutiliza el canal de almacenamiento privado |
 | `upload --dir <path> [flags]` | Sube los archivos de un directorio en fragmentos |
-| `download --ref <id> --out <path> [flags]` | Descarga un archivo almacenado |
-| `delete --ref <id>[,<id>...]` | Elimina uno o más elementos almacenados |
+| `download --ref <id> --out <path> [flags]` | Descarga un objeto almacenado (reensamblado y con integridad verificada) |
+| `verify --ref <id>` | Vuelve a comprobar el sha256 de un objeto almacenado sin descargarlo |
+| `delete --ref <id>[,<id>...]` | Elimina uno o más elementos almacenados (incluidas las partes de un objeto dividido) |
 | `list-remote` (alias `list-backups`) | Lista los elementos almacenados |
+| `meta --ref <id>` | Muestra los metadatos almacenados de un elemento sin descargarlo |
+| `usage` | Informa cuántos objetos y bytes hay almacenados |
 | `logout` | Descarta la sesión local |
 
 ## Configuración (entorno)
@@ -67,6 +77,15 @@ Cada comando imprime un único objeto JSON en stdout (`"ok": true | false`).
 | `MTPROTO_STORE_LABEL` | - | Nombre opcional guardado como `label` en los metadatos de cada elemento subido (lo devuelve `list-remote`) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | Tu propio `api_id` de my.telegram.org |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | Tu propio `api_hash` |
+| `MTPROTO_STORE_CHUNK_MB` | `1900` | MiB máximos por parte; un archivo mayor se divide en partes más un manifiesto |
+| `MTPROTO_STORE_THREADS` | `4` | Hilos de transferencia paralelos |
+| `MTPROTO_STORE_PART_KB` | `512` | Tamaño de la parte de transferencia, en KiB |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Tiempo de espera por operación, en segundos |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | - | Frase de contraseña age opcional (simétrica: cifra y descifra) |
+| `MTPROTO_STORE_AGE_RECIPIENT` | - | Clave(s) pública(s) age X25519 a las que cifrar (asimétrica) |
+| `MTPROTO_STORE_AGE_IDENTITY` | - | Clave secreta age X25519, o una ruta a ella, para descifrar |
+
+**Nota sobre el cifrado:** los canales de Telegram no tienen cifrado de extremo a extremo. Define `MTPROTO_STORE_AGE_PASSPHRASE` (o un destinatario) para almacenar texto cifrado; los datos quedan entonces privados frente al servidor, aunque los metadatos del pie (nombre, tamaños) no. Guarda la frase de contraseña/clave de forma segura: sin ella, los objetos cifrados no se pueden recuperar.
 
 **Nota sobre los Términos de Servicio:** los valores predeterminados integrados emulan el cliente oficial Telegram Desktop. Para tus propios despliegues, obtén y define tu propio `api_id` / `api_hash` en <https://my.telegram.org> y revisa los Términos de Servicio de Telegram. Eres responsable del uso que hagas de tu cuenta.
 

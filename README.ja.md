@@ -15,9 +15,16 @@ Python も bot API も外部ランタイムも不要。MTProto 経由で Telegra
 - Telegram の**ユーザーアカウント**にログインします（電話番号 -> ログインコード -> 任意の 2FA パスワード）。公式の Telegram Desktop クライアントをエミュレートするため、セッションが安定し、他のクライアントとのログアウト競合を回避できます。
 - 任意のファイルをプライベートチャンネルに**チャンク分割アップロード**として保存し、bot のサイズ制限を回避します（1 ファイルあたり最大 2 GB、Telegram Premium なら最大 4 GB）。
 - 設定可能なサフィックスでタグ付けされた、自分専用のプライベート**ストレージチャンネル**を作成または再利用するため、常に自分のチャンネルだけを操作します。
-- ダウンロードをストリーミングで取り戻し、保存済みの項目を一覧表示し、スクリプト処理を容易にするために機械可読な JSON を stdout に出力します。
+- **任意のサイズ**のファイルを、マニフェストで束ねた複数のドキュメントに分割するため、1 ファイルあたりの上限が単一のオブジェクトを制限することはありません。パートはダウンロード時に再結合され、整合性が検証されます。
+- 保存した **sha256** で整合性を検証します（ダウンロード時に自動でチェックされ、`verify` コマンドはダウンロードせずに保存済みオブジェクトを再確認します）。
+- [age](https://age-encryption.org) による任意の**クライアント側暗号化**（オプトイン、デフォルトは無効）で、ペイロードをサーバーから秘匿します。
+- ダウンロードをストリーミングで取り戻し、保存済みの項目を一覧表示し、FLOOD_WAIT スロットリングに耐え、スクリプト処理を容易にするために機械可読な JSON を stdout に出力します（エラー時は非ゼロ終了）。
 
 [`gotd/td`](https://github.com/gotd/td)（純粋な Go による MTProto）を基盤としています。
+
+## インストール
+
+お使いのプラットフォーム向けのビルド済みバイナリを[最新リリース](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest)からダウンロードしてください - Linux（arm64、armv7、amd64、386）、macOS（amd64、arm64）、Windows（amd64、arm64）に対応し、各リリースには `SHA256SUMS.txt` も付属します。静的な Linux バイナリは Android でも動作します。あるいはソースからビルドします（下記参照）。
 
 ## ビルド
 
@@ -53,9 +60,12 @@ MTProto スタック（`gotd/td` に、Telegram Desktop を模倣する TLS カ�
 | `check-auth`（エイリアス `status`） | 認証状態を報告する |
 | `init-storage [--title <title>] [--channel-id <id>]` | プライベートストレージチャンネルを作成または再利用する |
 | `upload --dir <path> [flags]` | ディレクトリ内のファイルをチャンクに分けてアップロード |
-| `download --ref <id> --out <path> [flags]` | 保存済みのアーカイブをダウンロードする |
-| `delete --ref <id>[,<id>...]` | 保存された項目を1つ以上削除 |
+| `download --ref <id> --out <path> [flags]` | 保存済みのオブジェクトをダウンロードする（再結合され、整合性が検証されます） |
+| `verify --ref <id>` | 保存済みオブジェクトの sha256 を、ダウンロードせずに再確認する |
+| `delete --ref <id>[,<id>...]` | 保存された項目を1つ以上削除する（分割されたオブジェクトのパートも含む） |
 | `list-remote`（エイリアス `list-backups`） | 保存済みの項目を一覧表示する |
+| `meta --ref <id>` | ダウンロードせずに1つの項目の保存済みメタデータを表示する |
+| `usage` | 保存されているオブジェクト数とバイト数を報告する |
 | `logout` | ローカルセッションを破棄する |
 
 ## 設定（環境変数）
@@ -67,6 +77,15 @@ MTProto スタック（`gotd/td` に、Telegram Desktop を模倣する TLS カ�
 | `MTPROTO_STORE_LABEL` | - | アップロードした各項目のメタデータに `label` として保存される任意の名前(`list-remote` で返されます) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | my.telegram.org で取得した自分専用の `api_id` |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | 自分専用の `api_hash` |
+| `MTPROTO_STORE_CHUNK_MB` | `1900` | パートあたりの最大 MiB。これより大きいファイルは複数のパートとマニフェストに分割されます |
+| `MTPROTO_STORE_THREADS` | `4` | 並列転送スレッド数 |
+| `MTPROTO_STORE_PART_KB` | `512` | 転送パートのサイズ（KiB 単位） |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | 操作ごとのタイムアウト（秒単位） |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | - | オプトインの age パスフレーズ（対称方式：暗号化と復号の両方） |
+| `MTPROTO_STORE_AGE_RECIPIENT` | - | 暗号化先の age X25519 公開鍵（非対称方式） |
+| `MTPROTO_STORE_AGE_IDENTITY` | - | 復号用の age X25519 秘密鍵、またはそのパス |
+
+**暗号化に関する注意：** Telegram のチャンネルはエンドツーエンドで暗号化されていません。暗号文を保存するには `MTPROTO_STORE_AGE_PASSPHRASE`（または受信者）を設定してください。そうすればペイロードはサーバーから秘匿されますが、キャプションのメタデータ（名前、サイズ）はそうではありません。パスフレーズ／鍵は安全に保管してください：それがないと、暗号化されたオブジェクトは復元できません。
 
 **利用規約に関する注意：** 組み込みのデフォルト値は公式の Telegram Desktop クライアントをエミュレートします。自分自身のデプロイでは、<https://my.telegram.org> で自分専用の `api_id` / `api_hash` を取得して設定し、Telegram の利用規約を確認してください。アカウントをどう利用するかは、あなた自身の責任です。
 

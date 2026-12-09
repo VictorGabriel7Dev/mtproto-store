@@ -15,9 +15,16 @@ Geen Python, geen bot-API, geen externe runtime. Een enkele statische Go-binary 
 - Meldt zich aan bij een Telegram-**gebruikersaccount** (telefoonnummer -> inlogcode -> optioneel 2FA-wachtwoord) en emuleert daarbij de officiële Telegram Desktop-client, wat sessies stabiel houdt en uitlogconflicten met andere clients voorkomt.
 - Slaat willekeurige bestanden op als **in stukken verdeelde uploads** in een privékanaal en omzeilt zo de groottelimieten voor bots (tot 2 GB per bestand, of 4 GB met Telegram Premium).
 - Maakt of hergebruikt zijn eigen privé-**opslagkanaal**, gemarkeerd met een configureerbaar achtervoegsel, zodat het altijd alleen zijn eigen kanalen aanraakt.
-- Streamt downloads terug, toont een lijst van opgeslagen items en drukt machineleesbare JSON af op stdout voor eenvoudig scripten.
+- Splitst bestanden **van elke grootte** over meerdere documenten die door een manifest zijn verbonden, zodat de limiet per bestand nooit een enkel object beperkt; onderdelen worden bij het downloaden weer samengevoegd en op integriteit gecontroleerd.
+- Verifieert de integriteit met een opgeslagen **sha256** (automatisch gecontroleerd bij het downloaden; een `verify`-commando hercontroleert een opgeslagen object zonder het te downloaden).
+- Optionele **versleuteling aan de clientzijde** met [age](https://age-encryption.org) (optioneel, standaard uit), waardoor payloads privé blijven voor de server.
+- Streamt downloads terug, toont een lijst van opgeslagen items, weerstaat FLOOD_WAIT-beperking en drukt machineleesbare JSON af op stdout (niet-nul exitcode bij een fout) voor eenvoudig scripten.
 
 Gebouwd op [`gotd/td`](https://github.com/gotd/td) (pure-Go MTProto).
+
+## Installatie
+
+Download een vooraf gebouwde binary voor je platform van de [nieuwste release](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) - Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) en Windows (amd64, arm64), waarbij elke release ook `SHA256SUMS.txt` levert. De statische Linux-binaries draaien ook op Android. Of bouw vanaf de bron (hieronder).
 
 ## Bouwen
 
@@ -53,9 +60,12 @@ Elk commando drukt één JSON-object af op stdout (`"ok": true | false`).
 | `check-auth` (alias `status`) | Rapporteer de authenticatiestatus |
 | `init-storage [--title <title>] [--channel-id <id>]` | Maak of hergebruik het privé-opslagkanaal |
 | `upload --dir <path> [flags]` | Uploadt de bestanden in een map in delen |
-| `download --ref <id> --out <path> [flags]` | Download een opgeslagen archief |
-| `delete --ref <id>[,<id>...]` | Verwijdert een of meer opgeslagen items |
+| `download --ref <id> --out <path> [flags]` | Download een opgeslagen object (weer samengevoegd en op integriteit geverifieerd) |
+| `verify --ref <id>` | Controleer de sha256 van een opgeslagen object opnieuw zonder het te downloaden |
+| `delete --ref <id>[,<id>...]` | Verwijder een of meer opgeslagen items (ook de onderdelen van een gesplitst object) |
 | `list-remote` (alias `list-backups`) | Toon een lijst van opgeslagen items |
+| `meta --ref <id>` | Toon de opgeslagen metadata van één item zonder te downloaden |
+| `usage` | Rapporteer hoeveel objecten en bytes zijn opgeslagen |
 | `logout` | Verwijder de lokale sessie |
 
 ## Configuratie (omgeving)
@@ -67,6 +77,15 @@ Elk commando drukt één JSON-object af op stdout (`"ok": true | false`).
 | `MTPROTO_STORE_LABEL` | - | Optionele naam die als `label` wordt opgeslagen in de metadata van elk geüpload item (teruggegeven door `list-remote`) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | Je eigen `api_id` van my.telegram.org |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | Je eigen `api_hash` |
+| `MTPROTO_STORE_CHUNK_MB` | `1900` | Maximaal MiB per onderdeel; een groter bestand wordt gesplitst in onderdelen plus een manifest |
+| `MTPROTO_STORE_THREADS` | `4` | Parallelle overdrachtsthreads |
+| `MTPROTO_STORE_PART_KB` | `512` | Grootte van het overdrachtsonderdeel, in KiB |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Time-out per bewerking, in seconden |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | - | Optionele [age](https://age-encryption.org)-wachtwoordzin (symmetrisch: versleutelt en ontsleutelt) |
+| `MTPROTO_STORE_AGE_RECIPIENT` | - | age X25519-publieke sleutel(s) om naar te versleutelen (asymmetrisch) |
+| `MTPROTO_STORE_AGE_IDENTITY` | - | age X25519-geheime sleutel, of een pad daarnaartoe, om te ontsleutelen |
+
+**Opmerking over versleuteling:** Telegram-kanalen zijn niet end-to-end versleuteld. Stel `MTPROTO_STORE_AGE_PASSPHRASE` (of een ontvanger) in om cijfertekst op te slaan; de payload is dan privé voor de server, al geldt dat niet voor de bijschriftmetadata (naam, groottes). Bewaar de wachtwoordzin/sleutel veilig: zonder deze kunnen versleutelde objecten niet worden hersteld.
 
 **Opmerking over de servicevoorwaarden:** de ingebouwde standaardwaarden emuleren de officiële Telegram Desktop-client. Verkrijg en stel voor je eigen implementaties je eigen `api_id` / `api_hash` in op <https://my.telegram.org> en bekijk de servicevoorwaarden van Telegram. Je bent zelf verantwoordelijk voor hoe je je account gebruikt.
 

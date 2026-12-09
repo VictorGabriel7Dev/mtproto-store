@@ -2,6 +2,21 @@
 
 All notable changes to mtproto-store are documented here.
 
+## v1.3.0 - 2026-12-09
+
+Major release: unlimited object size, integrity verification, opt-in encryption, reliability, and new management commands. Backward-compatible - existing commands and JSON are unchanged; new fields are additive.
+
+- **Unlimited object size (split + manifest).** A file larger than the per-file ceiling is split into part documents plus a manifest; download reassembles and verifies the parts and the whole. Tune with `MTPROTO_STORE_CHUNK_MB` (default 1900).
+- **Integrity verification.** A download verifies the stored `sha256` before publishing the file (atomic temp + rename; a mismatch fails with `ERR_VERIFY` and leaves no file). The new `verify` command re-checks a stored object without downloading it.
+- **Opt-in client-side encryption (age).** `MTPROTO_STORE_AGE_PASSPHRASE` (symmetric) or `MTPROTO_STORE_AGE_RECIPIENT` / `MTPROTO_STORE_AGE_IDENTITY` (X25519) encrypt payloads before upload and decrypt on download. Off by default (byte-identical). New `ERR_ENCRYPT` / `ERR_DECRYPT`.
+- **Reliability.** A FLOOD_WAIT middleware honors Telegram's rate limits and retries instead of aborting a bulk transfer. `list-remote` and channel discovery paginate the full history (no 100-item cap). Downloads are multi-threaded; `MTPROTO_STORE_THREADS` / `MTPROTO_STORE_PART_KB` / `MTPROTO_STORE_TIMEOUT_SEC` are tunable.
+- **New commands.** `verify`, `meta` (metadata without downloading), `usage` (object and byte totals).
+- **Correctness.** Non-zero exit status on any error; `bot-login` bad flags now return JSON instead of a silent exit; the `logs/` progress directory is created (the `--opid` feature previously only worked by accident) and progress files are `0600`; `delete` reports `affected` and cascades a split object's parts; `upload` includes dotfiles.
+- **Security.** Bumped `andybalholm/brotli` and `klauspost/compress` to patched versions (GO-2026-6888, GO-2026-6865); `govulncheck` runs clean and gates CI.
+- **CI / tooling.** Workflow triggers on `main`, the release is gated on the conformance guard, actions are SHA-pinned, jobs are least-privilege, release assets ship `SHA256SUMS.txt`, and the matrix adds `windows/arm64`. The conformance guard now also checks flags and environment variables across all `.go` files.
+
+Packaged and maintained by VictorGabriel7Dev; original work and the upload-label feature by Ash ([@ash-iir](https://github.com/ash-iir)).
+
 ## v1.2.0
 
 New: an optional upload label, plus correctness and robustness fixes.

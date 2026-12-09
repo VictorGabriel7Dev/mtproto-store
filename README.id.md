@@ -15,9 +15,16 @@ Tanpa Python, tanpa API bot, tanpa runtime eksternal. Satu biner Go statis yang 
 - Masuk ke **akun pengguna** Telegram (nomor telepon -> kode login -> kata sandi 2FA opsional), meniru klien resmi Telegram Desktop, yang menjaga sesi tetap stabil dan menghindari konflik logout dengan klien lain.
 - Menyimpan berkas sembarang sebagai **unggahan berpotongan** di kanal privat, melewati batas ukuran bot (hingga 2 GB per berkas, atau 4 GB dengan Telegram Premium).
 - Membuat atau menggunakan kembali **kanal penyimpanan** privatnya sendiri, ditandai dengan sufiks yang dapat dikonfigurasi sehingga hanya menyentuh kanalnya sendiri.
-- Mengalirkan kembali unduhan, menampilkan daftar item tersimpan, dan mencetak JSON yang dapat dibaca mesin ke stdout untuk memudahkan skrip.
+- Memecah berkas **berukuran berapa pun** ke beberapa dokumen yang diikat oleh sebuah manifest, sehingga batas per berkas tidak pernah membatasi satu objek; bagian-bagiannya disusun ulang dan diperiksa integritasnya saat diunduh.
+- Memverifikasi integritas dengan **sha256** tersimpan (diperiksa otomatis saat diunduh; perintah `verify` memeriksa ulang objek tersimpan tanpa mengunduhnya).
+- **Enkripsi sisi klien** opsional dengan [age](https://age-encryption.org) (ikut serta, nonaktif secara bawaan), menjaga payload tetap privat dari server.
+- Mengalirkan kembali unduhan, menampilkan daftar item tersimpan, menahan pembatasan FLOOD_WAIT, dan mencetak JSON yang dapat dibaca mesin ke stdout (kode keluar bukan nol saat terjadi galat) untuk memudahkan skrip.
 
 Dibangun di atas [`gotd/td`](https://github.com/gotd/td) (MTProto murni Go).
+
+## Instalasi
+
+Unduh biner prabangun untuk platform Anda dari [rilis terbaru](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) - Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) dan Windows (amd64, arm64), setiap rilis juga menyertakan `SHA256SUMS.txt`. Biner Linux statis juga berjalan di Android. Atau bangun dari sumber (di bawah).
 
 ## Membangun
 
@@ -53,9 +60,12 @@ Setiap perintah mencetak satu objek JSON ke stdout (`"ok": true | false`).
 | `check-auth` (alias `status`) | Laporkan status autentikasi |
 | `init-storage [--title <title>] [--channel-id <id>]` | Buat atau gunakan kembali kanal penyimpanan privat |
 | `upload --dir <path> [flags]` | Mengunggah berkas dalam direktori sebagai potongan |
-| `download --ref <id> --out <path> [flags]` | Unduh arsip tersimpan |
-| `delete --ref <id>[,<id>...]` | Menghapus satu atau beberapa item tersimpan |
+| `download --ref <id> --out <path> [flags]` | Unduh objek tersimpan (disusun ulang dan terverifikasi integritasnya) |
+| `verify --ref <id>` | Periksa ulang sha256 objek tersimpan tanpa mengunduhnya |
+| `delete --ref <id>[,<id>...]` | Hapus satu atau beberapa item tersimpan (termasuk bagian-bagian objek yang terbagi) |
 | `list-remote` (alias `list-backups`) | Tampilkan daftar item tersimpan |
+| `meta --ref <id>` | Tampilkan metadata tersimpan satu item tanpa mengunduh |
+| `usage` | Laporkan berapa banyak objek dan byte yang tersimpan |
 | `logout` | Lepaskan sesi lokal |
 
 ## Konfigurasi (lingkungan)
@@ -67,6 +77,15 @@ Setiap perintah mencetak satu objek JSON ke stdout (`"ok": true | false`).
 | `MTPROTO_STORE_LABEL` | - | Nama opsional yang disimpan sebagai `label` di metadata setiap item yang diunggah (dikembalikan oleh `list-remote`) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | `api_id` Anda sendiri dari my.telegram.org |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | `api_hash` Anda sendiri |
+| `MTPROTO_STORE_CHUNK_MB` | `1900` | MiB maksimum per bagian; berkas yang lebih besar dipecah menjadi beberapa bagian plus sebuah manifest |
+| `MTPROTO_STORE_THREADS` | `4` | Thread transfer paralel |
+| `MTPROTO_STORE_PART_KB` | `512` | Ukuran bagian transfer, dalam KiB |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Batas waktu per operasi, dalam detik |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | - | Frasa sandi [age](https://age-encryption.org) opsional (simetris: mengenkripsi dan mendekripsi) |
+| `MTPROTO_STORE_AGE_RECIPIENT` | - | Kunci publik age X25519 untuk mengenkripsi (asimetris) |
+| `MTPROTO_STORE_AGE_IDENTITY` | - | Kunci rahasia age X25519, atau jalur ke salah satunya, untuk mendekripsi |
+
+**Catatan enkripsi:** Kanal Telegram tidak dienkripsi ujung-ke-ujung. Atur `MTPROTO_STORE_AGE_PASSPHRASE` (atau penerima) untuk menyimpan ciphertext; payload kemudian privat dari server, meskipun metadata keterangan (nama, ukuran) tidak. Jaga frasa sandi/kunci tetap aman: tanpanya, objek terenkripsi tidak dapat dipulihkan.
 
 **Catatan Ketentuan Layanan:** nilai bawaan yang tertanam meniru klien resmi Telegram Desktop. Untuk penerapan Anda sendiri, dapatkan dan atur `api_id` / `api_hash` Anda sendiri di <https://my.telegram.org> dan tinjau Ketentuan Layanan Telegram. Anda bertanggung jawab atas cara Anda menggunakan akun Anda.
 

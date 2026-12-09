@@ -15,9 +15,16 @@ Python yok, bot API yok, harici çalışma zamanı yok. MTProto üzerinden bir T
 - Bir Telegram **kullanıcı hesabına** giriş yapar (telefon numarası -> giriş kodu -> isteğe bağlı 2FA parolası) ve resmi Telegram Desktop istemcisini taklit eder; bu, oturumları kararlı tutar ve diğer istemcilerle oturum kapatma çakışmalarını önler.
 - Rastgele dosyaları özel bir kanalda **parçalı yüklemeler** olarak depolar ve bot boyut sınırlarını aşar (dosya başına 2 GB'a kadar veya Telegram Premium ile 4 GB'a kadar).
 - Kendi özel **depolama kanalını** oluşturur veya yeniden kullanır; yalnızca kendi kanallarına dokunacak şekilde yapılandırılabilir bir sonekle etiketlenir.
-- İndirmeleri geri akışla aktarır, depolanan öğeleri listeler ve kolay betik yazımı için stdout'a makine tarafından okunabilir JSON yazar.
+- **Herhangi bir boyuttaki** dosyaları bir manifest ile bağlanan birden fazla belgeye böler; böylece dosya başına üst sınır tek bir nesneyi asla kısıtlamaz; parçalar indirme sırasında yeniden birleştirilir ve bütünlükleri doğrulanır.
+- Depolanan bir **sha256** ile bütünlüğü doğrular (indirmede otomatik olarak denetlenir; bir `verify` komutu, depolanan bir nesneyi indirmeden yeniden denetler).
+- [age](https://age-encryption.org) ile isteğe bağlı **istemci tarafı şifreleme** (tercihe bağlı, varsayılan olarak kapalı); yükleri sunucudan gizli tutar.
+- İndirmeleri geri akışla aktarır, depolanan öğeleri listeler, FLOOD_WAIT kısıtlamasına direnir ve kolay betik yazımı için stdout'a makine tarafından okunabilir JSON yazar (hata durumunda sıfır olmayan çıkış kodu).
 
 [`gotd/td`](https://github.com/gotd/td) (saf Go MTProto) üzerine kurulmuştur.
+
+## Kurulum
+
+Platformunuz için önceden derlenmiş bir ikili dosyayı [en son sürümden](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) indirin - Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) ve Windows (amd64, arm64); her sürüm ayrıca `SHA256SUMS.txt` ile gelir. Statik Linux ikili dosyaları Android'de de çalışır. Ya da kaynaktan derleyin (aşağıda).
 
 ## Derleme
 
@@ -53,9 +60,12 @@ Her komut, stdout'a tek bir JSON nesnesi yazar (`"ok": true | false`).
 | `check-auth` (alias `status`) | Kimlik doğrulama durumunu bildir |
 | `init-storage [--title <title>] [--channel-id <id>]` | Özel depolama kanalını oluştur veya yeniden kullan |
 | `upload --dir <path> [flags]` | Bir dizindeki dosyaları parçalar hâlinde yükler |
-| `download --ref <id> --out <path> [flags]` | Depolanan bir arşivi indir |
-| `delete --ref <id>[,<id>...]` | Bir veya daha fazla depolanan öğeyi siler |
+| `download --ref <id> --out <path> [flags]` | Depolanan bir nesneyi indir (yeniden birleştirilir ve bütünlüğü doğrulanır) |
+| `verify --ref <id>` | Depolanan bir nesnenin sha256'sını indirmeden yeniden denetle |
+| `delete --ref <id>[,<id>...]` | Bir veya daha fazla depolanan öğeyi sil (bölünmüş bir nesnenin parçaları dahil) |
 | `list-remote` (alias `list-backups`) | Depolanan öğeleri listele |
+| `meta --ref <id>` | Bir öğenin depolanan meta verisini indirmeden göster |
+| `usage` | Kaç nesnenin ve baytın depolandığını bildir |
 | `logout` | Yerel oturumu bırak |
 
 ## Yapılandırma (ortam)
@@ -67,6 +77,15 @@ Her komut, stdout'a tek bir JSON nesnesi yazar (`"ok": true | false`).
 | `MTPROTO_STORE_LABEL` | - | Yüklenen her öğenin meta verisinde `label` olarak saklanan isteğe bağlı ad (`list-remote` tarafından döndürülür) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | my.telegram.org adresinden kendi `api_id` değeriniz |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | Kendi `api_hash` değeriniz |
+| `MTPROTO_STORE_CHUNK_MB` | `1900` | Parça başına en fazla MiB; daha büyük bir dosya parçalara ve bir manifeste bölünür |
+| `MTPROTO_STORE_THREADS` | `4` | Paralel aktarım iş parçacıkları |
+| `MTPROTO_STORE_PART_KB` | `512` | Aktarım parça boyutu, KiB cinsinden |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | İşlem başına zaman aşımı, saniye cinsinden |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | - | İsteğe bağlı [age](https://age-encryption.org) parolası (simetrik: şifreler ve şifre çözer) |
+| `MTPROTO_STORE_AGE_RECIPIENT` | - | Şifrelemek için age X25519 genel anahtar(lar)ı (asimetrik) |
+| `MTPROTO_STORE_AGE_IDENTITY` | - | Şifre çözmek için age X25519 gizli anahtarı veya ona giden bir yol |
+
+**Şifreleme notu:** Telegram kanalları uçtan uca şifreli değildir. Şifreli metin depolamak için `MTPROTO_STORE_AGE_PASSPHRASE` (veya bir alıcı) ayarlayın; yük o zaman sunucudan gizlidir, ancak başlık meta verisi (ad, boyutlar) değildir. Parolayı/anahtarı güvende tutun: onsuz, şifrelenmiş nesneler kurtarılamaz.
 
 **Hizmet Şartları notu:** yerleşik varsayılanlar resmi Telegram Desktop istemcisini taklit eder. Kendi dağıtımlarınız için <https://my.telegram.org> adresinden kendi `api_id` / `api_hash` değerinizi edinip ayarlayın ve Telegram'ın Hizmet Şartları'nı inceleyin. Hesabınızı nasıl kullandığınızdan siz sorumlusunuz.
 
