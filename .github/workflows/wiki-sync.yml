@@ -54,7 +54,12 @@ jobs:
           set -eu
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git clone "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" wiki
+          # The wiki git repo exists only after the first page is created once in the web UI.
+          # Until then, skip cleanly instead of failing the run.
+          if ! git clone "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" wiki 2>/dev/null; then
+            echo "Wiki not initialized yet: create the first page in the repository Wiki (web UI) once, then re-run."
+            exit 0
+          fi
           # English docs (source of truth) -> top-level wiki pages (keep names).
           for f in docs/*.md; do [ -f "$f" ] && cp "$f" "wiki/$(basename "$f")"; done
           # Translations docs/<lang>/<DOC>.md -> "<lang>-<DOC>.md" pages.
