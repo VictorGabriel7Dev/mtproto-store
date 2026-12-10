@@ -62,6 +62,13 @@ jobs:
           fi
           # English docs (source of truth) -> top-level wiki pages (keep names).
           for f in docs/*.md; do [ -f "$f" ] && cp "$f" "wiki/$(basename "$f")"; done
+          # Root-level governance and reference docs are English wiki pages too (their canonical copy
+          # stays at the repo root for GitHub; the governance ones are translated under docs/<lang>/).
+          # CONTRACT is English-only by design (literal identifiers). CHANGELOG is NOT a wiki page
+          # (it stays a repo-root file, matching the fleet convention).
+          for f in CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md CONTRACT.md; do
+            [ -f "$f" ] && cp "$f" "wiki/$f"
+          done
           # Translations docs/<lang>/<DOC>.md -> "<lang>-<DOC>.md" pages.
           for d in docs/*/; do
             [ -d "$d" ] || continue
@@ -71,13 +78,13 @@ jobs:
               [ -f "$f" ] && cp "$f" "wiki/${lang}-$(basename "$f")"
             done
           done
-          # A minimal Home listing the English pages.
+          # A Home listing the English pages (docs/ + the root governance and reference docs).
           {
             echo "# mtproto-store Wiki"
             echo
-            echo "Documentation mirror of the repository docs/, one page per language."
+            echo "Documentation mirror of the repository, one page per language. Pick a language from the switcher on each page."
             echo
-            for f in docs/*.md; do
+            for f in docs/*.md CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md CONTRACT.md; do
               [ -f "$f" ] || continue
               b=$(basename "$f" .md)
               echo "- [$b]($b)"
