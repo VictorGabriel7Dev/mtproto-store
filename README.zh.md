@@ -145,7 +145,6 @@ MTProto 栈（`gotd/td` 加上一个模拟 Telegram Desktop 的 TLS 伪装解析
 ## 另见
 
 - [build.prop](https://github.com/VictorGabriel7Dev/build.prop)：一个可浏览、自动更新的真实 Pixel `build.prop` 数据存档。
-- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot)：用于 Telegram 群组的反垃圾信息审核机器人。
 
 ## 联系方式
 

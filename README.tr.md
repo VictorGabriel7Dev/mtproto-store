@@ -145,7 +145,6 @@ Tam belgeler [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki) iç
 ## Ayrıca bakınız
 
 - [build.prop](https://github.com/VictorGabriel7Dev/build.prop): gerçek Pixel `build.prop` verilerinin göz atılabilir, otomatik güncellenen bir arşivi.
-- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot): Telegram grupları için antispam moderasyon botu.
 
 ## İletişim
 

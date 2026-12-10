@@ -145,7 +145,6 @@ Tento projekt vítá přispěvatele z řad AI a agentů. Nástroj je bezhlavý a
 ## Viz také
 
 - [build.prop](https://github.com/VictorGabriel7Dev/build.prop): procházitelný, automaticky aktualizovaný archiv skutečných dat `build.prop` z Pixelů.
-- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot): moderační bot proti spamu pro skupiny Telegramu.
 
 ## Kontakty
 

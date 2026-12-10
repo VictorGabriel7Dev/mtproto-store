@@ -145,7 +145,6 @@ Dokumentasi lengkap berada di [Wiki](https://github.com/VictorGabriel7Dev/mtprot
 ## Lihat juga
 
 - [build.prop](https://github.com/VictorGabriel7Dev/build.prop): arsip data `build.prop` Pixel asli yang dapat dijelajahi dan diperbarui otomatis.
-- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot): bot moderasi antispam untuk grup Telegram.
 
 ## Kontak
 

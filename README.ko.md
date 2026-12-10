@@ -145,7 +145,6 @@ MTProto 스택(`gotd/td` 에 Telegram Desktop 을 흉내 내는 TLS 위장 리�
 ## 함께 보기
 
 - [build.prop](https://github.com/VictorGabriel7Dev/build.prop): 실제 Pixel 의 `build.prop` 데이터를 탐색할 수 있고 자동으로 업데이트되는 아카이브.
-- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot): Telegram 그룹용 스팸 방지 모더레이션 bot.
 
 ## 연락처
 

@@ -145,7 +145,6 @@ La documentación completa está en la [Wiki](https://github.com/VictorGabriel7D
 ## Véase también
 
 - [build.prop](https://github.com/VictorGabriel7Dev/build.prop): un archivo navegable y actualizado automáticamente de datos reales de `build.prop` de Pixel.
-- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot): un bot de moderación anti-spam para grupos de Telegram.
 
 ## Contactos
 

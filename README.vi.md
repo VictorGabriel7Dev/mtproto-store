@@ -145,7 +145,6 @@ Tài liệu đầy đủ nằm trong [Wiki](https://github.com/VictorGabriel7Dev
 ## Xem thêm
 
 - [build.prop](https://github.com/VictorGabriel7Dev/build.prop): một kho lưu trữ dữ liệu `build.prop` Pixel thật, có thể duyệt và tự động cập nhật.
-- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot): bot kiểm duyệt chống spam cho các nhóm Telegram.
 
 ## Liên hệ
 

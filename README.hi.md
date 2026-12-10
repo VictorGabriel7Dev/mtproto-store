@@ -145,7 +145,6 @@ MTProto स्टैक (`gotd/td` के साथ एक TLS-छद्मा�
 ## यह भी देखें
 
 - [build.prop](https://github.com/VictorGabriel7Dev/build.prop): वास्तविक Pixel `build.prop` डेटा का एक ब्राउज़-योग्य, स्वतः-अद्यतन संग्रह।
-- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot): Telegram समूहों के लिए एक एंटी-स्पैम मॉडरेशन bot।
 
 ## संपर्क
 

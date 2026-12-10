@@ -145,7 +145,6 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 ## همچنین ببینید
 
 - [build.prop](https://github.com/VictorGabriel7Dev/build.prop): یک آرشیو قابل‌مرور و به‌طور خودکار به‌روزرسانی‌شده از دادهٔ واقعی `build.prop` دستگاه‌های Pixel.
-- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot): یک bot مدیریتی ضد هرزنامه برای گروه‌های Telegram.
 
 ## تماس‌ها
 

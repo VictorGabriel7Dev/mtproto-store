@@ -145,7 +145,6 @@ Die vollständige Dokumentation befindet sich im [Wiki](https://github.com/Victo
 ## Siehe auch
 
 - [build.prop](https://github.com/VictorGabriel7Dev/build.prop): ein durchsuchbares, automatisch aktualisiertes Archiv echter Pixel-`build.prop`-Daten.
-- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot): ein Anti-Spam-Moderationsbot für Telegram-Gruppen.
 
 ## Kontakte
 

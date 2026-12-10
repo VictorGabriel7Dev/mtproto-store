@@ -145,7 +145,6 @@ MTProto スタック（`gotd/td` に、Telegram Desktop を模倣する TLS カ�
 ## 関連情報
 
 - [build.prop](https://github.com/VictorGabriel7Dev/build.prop)：実際の Pixel の `build.prop` データを閲覧でき、自動更新されるアーカイブ。
-- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot)：Telegram グループ向けのスパム対策モデレーション bot。
 
 ## 連絡先
 
