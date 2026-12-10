@@ -1,12 +1,40 @@
-[English](README.md) | [Português](README.pt.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Русский](README.ru.md) | [Bahasa Indonesia](README.id.md) | [Türkçe](README.tr.md) | [Polski](README.pl.md) | [Nederlands](README.nl.md) | [Svenska](README.sv.md) | [Čeština](README.cs.md) | [Tiếng Việt](README.vi.md) | [中文](README.zh.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [فارسی](README.fa.md) | [हिन्दी](README.hi.md) | [العربية](README.ar.md) | [ไทย](README.th.md) | **Українська**
+<!--
+  ======================================================================
+   mtproto-store  ::  Telegram as unlimited object storage over MTProto
+   A single self-contained CLI: log in, upload, download, list, verify,
+   split and optionally encrypt, over the native MTProto protocol.
+
+   Copyright (C) 2026  Ash (@ash-iir) & VictorGabriel7Dev
+   SPDX-License-Identifier: AGPL-3.0-or-later
+
+   Originally authored by @ash-iir; full credit for the original work
+   goes to its author. Packaged and maintained by VictorGabriel7Dev.
+
+   Free software under the GNU AGPL v3 or later. NETWORK COPYLEFT: run a
+   modified version, even as a service, and you MUST offer its source.
+
+   Site      : https://victorgabriel.dev
+   Project   : https://victorgabriel.dev/projetos/mtproto-store/
+   Source    : https://github.com/VictorGabriel7Dev/mtproto-store
+   GitHub    : @VictorGabriel7Dev https://github.com/VictorGabriel7Dev
+   Telegram  : @VictorGabriel_Dev https://t.me/VictorGabriel_Dev
+   Discord   : @VictorGabriel.dev https://discord.com/users/1481407654458036265
+   LinkedIn  : in/victorgabriel-dev https://www.linkedin.com/in/victorgabriel-dev
+   Instagram : @VictorGabriel_Dev https://www.instagram.com/VictorGabriel_Dev
+   WhatsApp  : @VictorGabriel_Dev https://wa.me/@VictorGabriel_Dev
+   E-mail    : contato@victorgabriel.dev
+  ======================================================================
+-->
 
 # mtproto-store
 
-*Використовуйте Telegram як безлімітне об'єктне сховище з розбиттям на частини - через нативний протокол MTProto, у вигляді єдиного самодостатнього CLI-бінарника.*
+*Використовуйте Telegram як безлімітне об'єктне сховище з розбиттям на частини, через нативний протокол MTProto, у вигляді єдиного самодостатнього CLI-бінарника.*
 
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/VictorGabriel7Dev/mtproto-store)](https://github.com/VictorGabriel7Dev/mtproto-store/releases)
 [![Languages](https://img.shields.io/badge/languages-22-orange.svg)](README.md)
+
+> **Languages:** [English](README.md) | [Português](README.pt.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Русский](README.ru.md) | [Bahasa Indonesia](README.id.md) | [Türkçe](README.tr.md) | [Polski](README.pl.md) | [Nederlands](README.nl.md) | [Svenska](README.sv.md) | [Čeština](README.cs.md) | [Tiếng Việt](README.vi.md) | [中文](README.zh.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [فارسی](README.fa.md) | [हिन्दी](README.hi.md) | [العربية](README.ar.md) | [ไทย](README.th.md) | Українська
 
 Без Python, без bot API, без зовнішнього середовища виконання. Єдиний статичний Go-бінарник, який входить до користувацького акаунта Telegram через MTProto і зберігає довільні файли в приватному каналі у вигляді завантажень, розбитих на частини.
 
@@ -15,8 +43,8 @@
 - Входить до **користувацького акаунта** Telegram (номер телефону -> код входу -> необов'язковий пароль 2FA), емулюючи офіційний клієнт Telegram Desktop, що зберігає стабільність сесій і запобігає конфліктам виходу з іншими клієнтами.
 - Зберігає довільні файли у вигляді **завантажень, розбитих на частини**, у приватному каналі, обходячи обмеження на розмір для ботів (до 2 ГБ на файл, або 4 ГБ з Telegram Premium).
 - Створює або повторно використовує власний приватний **канал сховища**, позначений налаштовуваним суфіксом, тож він працює лише зі своїми каналами.
-- Розбиває файли **будь-якого розміру** на кілька документів, пов'язаних маніфестом, тож обмеження на розмір одного файлу ніколи не обмежує окремий об'єкт; частини пересобираються і перевіряються на цілісність під час завантаження.
-- Перевіряє цілісність за допомогою збереженого **sha256** (перевіряється автоматично під час завантаження; команда `verify` повторно перевіряє збережений об'єкт без його завантаження).
+- Розбиває файли **будь-якого розміру** на кілька документів, пов'язаних маніфестом, тож обмеження на розмір одного файлу ніколи не обмежує окремий об'єкт, частини пересобираються і перевіряються на цілісність під час завантаження.
+- Перевіряє цілісність за допомогою збереженого **sha256** (перевіряється автоматично під час завантаження, команда `verify` повторно перевіряє збережений об'єкт без його завантаження).
 - Необов'язкове **шифрування на стороні клієнта** за допомогою [age](https://age-encryption.org) (за бажанням, типово вимкнено), що зберігає вміст приватним від сервера.
 - Віддає завантаження потоком назад, виводить список збережених елементів, опирається обмеженню FLOOD_WAIT і друкує машиночитаний JSON у stdout (ненульовий код виходу в разі помилки) для зручного написання скриптів.
 
@@ -24,7 +52,7 @@
 
 ## Встановлення
 
-Завантажте готовий бінарник для вашої платформи з [останнього релізу](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) - Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) і Windows (amd64, arm64), причому кожен реліз також постачається з `SHA256SUMS.txt`. Статичні Linux-бінарники також працюють на Android. Або зберіть із вихідного коду (нижче).
+Завантажте готовий бінарник для вашої платформи з [останнього релізу](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest), Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) і Windows (amd64, arm64), причому кожен реліз також постачається з `SHA256SUMS.txt`. Статичні Linux-бінарники також працюють на Android. Або зберіть із вихідного коду (нижче).
 
 ## Збірка
 
@@ -46,7 +74,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `-s -w -trimpath` | ~16 MB |
 | те саме, потім `upx --best --lzma` | ~5-6 MB |
 
-Стек MTProto (`gotd/td` плюс резолвер з TLS-камуфляжем, що імітує Telegram Desktop) становить основну частину розміру. CI публікує **стиснуті UPX** релізні бінарники для кожної цілі; UPX самостійно розпаковується під час запуску з незначними накладними витратами. Якщо ви волієте не постачати запаковані бінарники, запасним варіантом є нестиснена збірка `-s -w`.
+Стек MTProto (`gotd/td` плюс резолвер з TLS-камуфляжем, що імітує Telegram Desktop) становить основну частину розміру. CI публікує **стиснуті UPX** релізні бінарники для кожної цілі, UPX самостійно розпаковується під час запуску з незначними накладними витратами. Якщо ви волієте не постачати запаковані бінарники, запасним варіантом є нестиснена збірка `-s -w`.
 
 ## Використання
 
@@ -54,7 +82,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 
 | Команда | Призначення |
 |---|---|
-| `send-code --phone <number>` | Розпочати вхід; Telegram надсилає код входу |
+| `send-code --phone <number>` | Розпочати вхід, Telegram надсилає код входу |
 | `sign-in --phone <number> --code <code> [--password <2fa>]` | Завершити вхід |
 | `bot-login --token <token>` | Увійти як бот (обмежено) |
 | `check-auth` (alias `status`) | Повідомити стан автентифікації |
@@ -74,18 +102,18 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 |---|---|---|
 | `MTPROTO_STORE_STATE` | `$HOME/.mtproto-store` | Каталог стану (сесія, конфігурація призначення, логи) |
 | `MTPROTO_STORE_TAG` | `MTPS` | Суфікс, що позначає канали сховища цього інструмента |
-| `MTPROTO_STORE_LABEL` | - | Необов'язкова назва, що зберігається як `label` у метаданих кожного завантаженого елемента (повертається в `list-remote`) |
+| `MTPROTO_STORE_LABEL` | (немає) | Необов'язкова назва, що зберігається як `label` у метаданих кожного завантаженого елемента (повертається в `list-remote`) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | Ваш власний `api_id` з my.telegram.org |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | Ваш власний `api_hash` |
-| `MTPROTO_STORE_CHUNK_MB` | `1900` | Максимум МіБ на частину; файл більшого розміру розбивається на частини плюс маніфест |
+| `MTPROTO_STORE_CHUNK_MB` | `1900` | Максимум МіБ на частину, файл більшого розміру розбивається на частини плюс маніфест |
 | `MTPROTO_STORE_THREADS` | `4` | Паралельні потоки передачі |
 | `MTPROTO_STORE_PART_KB` | `512` | Розмір частини передачі, у КіБ |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | (немає) | Необов'язкова парольна фраза [age](https://age-encryption.org) (симетрично: шифрує і розшифровує) |
+| `MTPROTO_STORE_AGE_RECIPIENT` | (немає) | Відкритий ключ(і) age X25519 для шифрування (асиметрично) |
+| `MTPROTO_STORE_AGE_IDENTITY` | (немає) | Секретний ключ age X25519 або шлях до нього для розшифрування |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Тайм-аут на операцію, у секундах |
-| `MTPROTO_STORE_AGE_PASSPHRASE` | - | Необов'язкова парольна фраза [age](https://age-encryption.org) (симетрично: шифрує і розшифровує) |
-| `MTPROTO_STORE_AGE_RECIPIENT` | - | Відкритий ключ(і) age X25519 для шифрування (асиметрично) |
-| `MTPROTO_STORE_AGE_IDENTITY` | - | Секретний ключ age X25519 або шлях до нього для розшифрування |
 
-**Примітка щодо шифрування:** канали Telegram не мають наскрізного шифрування. Задайте `MTPROTO_STORE_AGE_PASSPHRASE` (або отримувача), щоб зберігати шифротекст; тоді вміст буде приватним від сервера, хоча метадані підпису (ім'я, розміри) - ні. Тримайте парольну фразу/ключ у безпеці: без них зашифровані об'єкти неможливо відновити.
+**Примітка щодо шифрування:** канали Telegram не мають наскрізного шифрування. Задайте `MTPROTO_STORE_AGE_PASSPHRASE` (або отримувача), щоб зберігати шифротекст, тоді вміст буде приватним від сервера, хоча метадані підпису (ім'я, розміри) ні. Тримайте парольну фразу/ключ у безпеці: без них зашифровані об'єкти неможливо відновити.
 
 **Примітка щодо Умов надання послуг:** вбудовані значення за замовчуванням емулюють офіційний клієнт Telegram Desktop. Для власних розгортань отримайте і задайте власні `api_id` / `api_hash` на <https://my.telegram.org> та ознайомтеся з Умовами надання послуг Telegram. Ви несете відповідальність за те, як використовуєте свій акаунт.
 
@@ -100,20 +128,29 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `staging/tg_auth.json` | короткочасний стан входу (між `send-code` та `sign-in`) |
 | `logs/progress-*.json` | прогрес за кожною операцією |
 
-**Сесія - це конфіденційні облікові дані**: будь-хто, хто може її прочитати, керує акаунтом, без запиту пароля чи 2FA. Інструмент створює каталог з правами `0700` і записує сесію з правами `0600`, але справжній захист - у тому, *куди* ви спрямовуєте `MTPROTO_STORE_STATE`. Тримайте його у приватному сховищі. Зокрема, на Android віддавайте перевагу сховищу **Credential-Encrypted** (наприклад, під `/data/misc_ce/<user>`), яке розблоковується лише після автентифікації користувача, а не сховищу **Device-Encrypted** (наприклад, `/data/adb`, яке читається до першого розблокування).
+**Сесія є конфіденційними обліковими даними**: будь-хто, хто може її прочитати, керує акаунтом, без запиту пароля чи 2FA. Інструмент створює каталог з правами `0700` і записує сесію з правами `0600`, але справжній захист у тому, *куди* ви спрямовуєте `MTPROTO_STORE_STATE`. Тримайте його у приватному сховищі. Зокрема, на Android віддавайте перевагу сховищу **Credential-Encrypted** (наприклад, під `/data/misc_ce/<user>`), яке розблоковується лише після автентифікації користувача, а не сховищу **Device-Encrypted** (наприклад, `/data/adb`, яке читається до першого розблокування).
 
 ## Подяки
 
 Основу цього інструмента спочатку створив **Ash ([@ash-iir](https://github.com/ash-iir))**, який спроектував клієнт сховища на скомпільованому MTProto, що лежить у його основі. Уся заслуга за оригінальну роботу належить її авторові. Цей репозиторій видобуває, прибирає брендинг і узагальнює цю роботу в самостійний, придатний для повторного використання інструмент.
 
+## AI-агенти
+
+Цей проєкт вітає AI та агентів-контриб'юторів. Інструмент безголовий і придатний для скриптування: кожна команда друкує один об'єкт JSON у stdout (`"ok": true | false`), який описано в [CONTRACT.md](CONTRACT.md) і пояснено для автоматизації в [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Зміни, написані агентами, тримаються того самого рівня перевірки, що й людські, див. [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Документація
+
+Повна документація міститься у [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), по одній сторінці на кожну мову. Машиночитаний контракт команд є в [CONTRACT.md](CONTRACT.md), історія версій у [CHANGELOG.md](CHANGELOG.md), а настанови щодо звітування у [SECURITY.md](SECURITY.md). Кожну сторінку вікі також перекладено всіма підтримуваними мовами, оберіть свою з перемикача вгорі.
+
 ## Дивіться також
 
-- [**build.prop**](https://github.com/VictorGabriel7Dev/build.prop) - переглядуваний, автоматично оновлюваний архів справжніх даних `build.prop` для Pixel.
-- [**telegram-antispam-bot**](https://github.com/VictorGabriel7Dev/telegram-antispam-bot) - бот-модератор проти спаму для груп Telegram.
+- [build.prop](https://github.com/VictorGabriel7Dev/build.prop): переглядуваний, автоматично оновлюваний архів справжніх даних `build.prop` для Pixel.
+- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot): бот-модератор проти спаму для груп Telegram.
 
 ## Контакти
 
 - https://victorgabriel.dev
+- **Проєкт:** https://victorgabriel.dev/projetos/mtproto-store/
 - **GitHub:** @VictorGabriel7Dev https://github.com/VictorGabriel7Dev
 - **Telegram:** @VictorGabriel_Dev https://t.me/VictorGabriel_Dev
 - **Discord:** @VictorGabriel.dev https://discord.com/users/1481407654458036265
@@ -124,8 +161,12 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 
 ## Ліцензія
 
-**AGPL-3.0-or-later** - (C) Ash ([@ash-iir](https://github.com/ash-iir)) та учасники. Див. [LICENSE](LICENSE). Запуск зміненої версії як мережевого сервісу зобов'язує вас надати її вихідний код.
+**AGPL-3.0-or-later**, (C) Ash ([@ash-iir](https://github.com/ash-iir)) та учасники. Див. [LICENSE](LICENSE). Запуск зміненої версії як мережевого сервісу зобов'язує вас надати її вихідний код.
 
----
+## Торгові марки
 
-`telegram` `mtproto` `gotd` `cloud-storage` `object-storage` `unlimited-storage` `cli` `golang` `static-binary` `cross-platform` `self-hosted` `file-storage` `chunked-upload` `mtproto-store`
+Telegram є торговою маркою Telegram FZ-LLC. MTProto є протоколом, розробленим Telegram. Цей проєкт є незалежним і не пов'язаний з Telegram, не схвалений і не спонсорований ним. Усі інші назви та торгові марки є власністю їхніх відповідних власників.
+
+## Теги
+
+`telegram` `mtproto` `gotd` `cloud-storage` `object-storage` `unlimited-storage` `cli` `golang` `static-binary` `cross-platform` `self-hosted` `file-storage` `chunked-upload` `encryption` `mtproto-store`

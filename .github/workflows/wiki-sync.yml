@@ -1,0 +1,88 @@
+# ======================================================================
+#  mtproto-store  ::  Telegram as unlimited object storage over MTProto
+#  A single self-contained CLI: log in, upload, download, list, verify,
+#  split and optionally encrypt, over the native MTProto protocol.
+#
+#  Copyright (C) 2026  Ash (@ash-iir) & VictorGabriel7Dev
+#  SPDX-License-Identifier: AGPL-3.0-or-later
+#  Originally authored by @ash-iir; full credit for the original work goes to its author.
+#
+#  Free software under the GNU AGPL v3 or later. NETWORK COPYLEFT: run a
+#  modified version, even as a service, and you MUST offer its source.
+#
+#  Site      : https://victorgabriel.dev
+#  Project   : https://victorgabriel.dev/projetos/mtproto-store/
+#  Source    : https://github.com/VictorGabriel7Dev/mtproto-store
+#  GitHub    : @VictorGabriel7Dev https://github.com/VictorGabriel7Dev
+#  Telegram  : @VictorGabriel_Dev https://t.me/VictorGabriel_Dev
+#  Discord   : @VictorGabriel.dev https://discord.com/users/1481407654458036265
+#  LinkedIn  : in/victorgabriel-dev https://www.linkedin.com/in/victorgabriel-dev
+#  Instagram : @VictorGabriel_Dev https://www.instagram.com/VictorGabriel_Dev
+#  WhatsApp  : @VictorGabriel_Dev https://wa.me/@VictorGabriel_Dev
+#  E-mail    : contato@victorgabriel.dev
+# ======================================================================
+
+# Mirror docs/ into the project Wiki. docs/ stays the source of truth, this copies it into the
+# separate <repo>.wiki.git so the same content is browsable at /wiki/. Initialize the Wiki once
+# (create any page in the web UI) before the first run, or the wiki clone has no repo.
+
+name: Wiki sync
+
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', '.github/workflows/wiki-sync.yml']
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki-sync
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Mirror docs/ into the wiki
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" wiki
+          # English docs (source of truth) -> top-level wiki pages (keep names).
+          for f in docs/*.md; do [ -f "$f" ] && cp "$f" "wiki/$(basename "$f")"; done
+          # Translations docs/<lang>/<DOC>.md -> "<lang>-<DOC>.md" pages.
+          for d in docs/*/; do
+            [ -d "$d" ] || continue
+            lang=$(basename "$d")
+            [ "$lang" = screenshots ] && continue
+            for f in "$d"*.md; do
+              [ -f "$f" ] && cp "$f" "wiki/${lang}-$(basename "$f")"
+            done
+          done
+          # A minimal Home listing the English pages.
+          {
+            echo "# mtproto-store Wiki"
+            echo
+            echo "Documentation mirror of the repository docs/, one page per language."
+            echo
+            for f in docs/*.md; do
+              [ -f "$f" ] || continue
+              b=$(basename "$f" .md)
+              echo "- [$b]($b)"
+            done
+          } > wiki/Home.md
+          cd wiki
+          git add -A
+          if git diff --cached --quiet; then
+            echo "wiki already up to date"
+          else
+            git commit -m "docs: sync from docs/ @ ${GITHUB_SHA}"
+            git push
+          fi

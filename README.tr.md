@@ -1,30 +1,58 @@
-[English](README.md) | [Português](README.pt.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Русский](README.ru.md) | [Bahasa Indonesia](README.id.md) | **Türkçe** | [Polski](README.pl.md) | [Nederlands](README.nl.md) | [Svenska](README.sv.md) | [Čeština](README.cs.md) | [Tiếng Việt](README.vi.md) | [中文](README.zh.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [فارسی](README.fa.md) | [हिन्दी](README.hi.md) | [العربية](README.ar.md) | [ไทย](README.th.md) | [Українська](README.uk.md)
+<!--
+  ======================================================================
+   mtproto-store  ::  Telegram as unlimited object storage over MTProto
+   A single self-contained CLI: log in, upload, download, list, verify,
+   split and optionally encrypt, over the native MTProto protocol.
+
+   Copyright (C) 2026  Ash (@ash-iir) & VictorGabriel7Dev
+   SPDX-License-Identifier: AGPL-3.0-or-later
+
+   Originally authored by @ash-iir; full credit for the original work
+   goes to its author. Packaged and maintained by VictorGabriel7Dev.
+
+   Free software under the GNU AGPL v3 or later. NETWORK COPYLEFT: run a
+   modified version, even as a service, and you MUST offer its source.
+
+   Site      : https://victorgabriel.dev
+   Project   : https://victorgabriel.dev/projetos/mtproto-store/
+   Source    : https://github.com/VictorGabriel7Dev/mtproto-store
+   GitHub    : @VictorGabriel7Dev https://github.com/VictorGabriel7Dev
+   Telegram  : @VictorGabriel_Dev https://t.me/VictorGabriel_Dev
+   Discord   : @VictorGabriel.dev https://discord.com/users/1481407654458036265
+   LinkedIn  : in/victorgabriel-dev https://www.linkedin.com/in/victorgabriel-dev
+   Instagram : @VictorGabriel_Dev https://www.instagram.com/VictorGabriel_Dev
+   WhatsApp  : @VictorGabriel_Dev https://wa.me/@VictorGabriel_Dev
+   E-mail    : contato@victorgabriel.dev
+  ======================================================================
+-->
 
 # mtproto-store
 
-*Telegram'ı sınırsız, parçalı nesne depolaması olarak kullanın - yerel MTProto protokolü üzerinden, tek ve kendi kendine yeten bir CLI ikili dosyası olarak.*
+*Telegram'ı sınırsız, parçalı nesne depolaması olarak kullanın, yerel MTProto protokolü üzerinden, tek ve kendi kendine yeten bir CLI ikili dosyası olarak.*
 
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/VictorGabriel7Dev/mtproto-store)](https://github.com/VictorGabriel7Dev/mtproto-store/releases)
 [![Languages](https://img.shields.io/badge/languages-22-orange.svg)](README.md)
 
+> **Languages:** [English](README.md) | [Português](README.pt.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Русский](README.ru.md) | [Bahasa Indonesia](README.id.md) | Türkçe | [Polski](README.pl.md) | [Nederlands](README.nl.md) | [Svenska](README.sv.md) | [Čeština](README.cs.md) | [Tiếng Việt](README.vi.md) | [中文](README.zh.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [فارسی](README.fa.md) | [हिन्दी](README.hi.md) | [العربية](README.ar.md) | [ไทย](README.th.md) | [Українська](README.uk.md)
+
 Python yok, bot API yok, harici çalışma zamanı yok. MTProto üzerinden bir Telegram kullanıcı hesabına giriş yapan ve rastgele dosyaları özel bir kanalda parçalı yüklemeler olarak depolayan tek bir statik Go ikili dosyası.
 
 ## Ne yapar
 
-- Bir Telegram **kullanıcı hesabına** giriş yapar (telefon numarası -> giriş kodu -> isteğe bağlı 2FA parolası) ve resmi Telegram Desktop istemcisini taklit eder; bu, oturumları kararlı tutar ve diğer istemcilerle oturum kapatma çakışmalarını önler.
+- Bir Telegram **kullanıcı hesabına** giriş yapar (telefon numarası -> giriş kodu -> isteğe bağlı 2FA parolası) ve resmi Telegram Desktop istemcisini taklit eder, bu da oturumları kararlı tutar ve diğer istemcilerle oturum kapatma çakışmalarını önler.
 - Rastgele dosyaları özel bir kanalda **parçalı yüklemeler** olarak depolar ve bot boyut sınırlarını aşar (dosya başına 2 GB'a kadar veya Telegram Premium ile 4 GB'a kadar).
-- Kendi özel **depolama kanalını** oluşturur veya yeniden kullanır; yalnızca kendi kanallarına dokunacak şekilde yapılandırılabilir bir sonekle etiketlenir.
-- **Herhangi bir boyuttaki** dosyaları bir manifest ile bağlanan birden fazla belgeye böler; böylece dosya başına üst sınır tek bir nesneyi asla kısıtlamaz; parçalar indirme sırasında yeniden birleştirilir ve bütünlükleri doğrulanır.
-- Depolanan bir **sha256** ile bütünlüğü doğrular (indirmede otomatik olarak denetlenir; bir `verify` komutu, depolanan bir nesneyi indirmeden yeniden denetler).
-- [age](https://age-encryption.org) ile isteğe bağlı **istemci tarafı şifreleme** (tercihe bağlı, varsayılan olarak kapalı); yükleri sunucudan gizli tutar.
+- Kendi özel **depolama kanalını** oluşturur veya yeniden kullanır, yalnızca kendi kanallarına dokunacak şekilde yapılandırılabilir bir sonekle etiketlenir.
+- **Herhangi bir boyuttaki** dosyaları bir manifest ile bağlanan birden fazla belgeye böler, böylece dosya başına üst sınır tek bir nesneyi asla kısıtlamaz, parçalar indirme sırasında yeniden birleştirilir ve bütünlükleri doğrulanır.
+- Depolanan bir **sha256** ile bütünlüğü doğrular, bu indirmede otomatik olarak denetlenir, ayrıca bir `verify` komutu depolanan bir nesneyi indirmeden yeniden denetler.
+- [age](https://age-encryption.org) ile isteğe bağlı **istemci tarafı şifreleme** (tercihe bağlı, varsayılan olarak kapalı), yükleri sunucudan gizli tutar.
 - İndirmeleri geri akışla aktarır, depolanan öğeleri listeler, FLOOD_WAIT kısıtlamasına direnir ve kolay betik yazımı için stdout'a makine tarafından okunabilir JSON yazar (hata durumunda sıfır olmayan çıkış kodu).
 
 [`gotd/td`](https://github.com/gotd/td) (saf Go MTProto) üzerine kurulmuştur.
 
 ## Kurulum
 
-Platformunuz için önceden derlenmiş bir ikili dosyayı [en son sürümden](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) indirin - Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) ve Windows (amd64, arm64); her sürüm ayrıca `SHA256SUMS.txt` ile gelir. Statik Linux ikili dosyaları Android'de de çalışır. Ya da kaynaktan derleyin (aşağıda).
+Platformunuz için önceden derlenmiş bir ikili dosyayı [en son sürümden](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest), Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) ve Windows (amd64, arm64) için indirin, her sürüm ayrıca `SHA256SUMS.txt` ile gelir. Statik Linux ikili dosyaları Android'de de çalışır. Ya da kaynaktan derleyin (aşağıda).
 
 ## Derleme
 
@@ -46,7 +74,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `-s -w -trimpath` | ~16 MB |
 | yukarıdaki, ardından `upx --best --lzma` | ~5-6 MB |
 
-MTProto yığını (`gotd/td` artı Telegram Desktop'u taklit eden bir TLS kamuflaj çözücüsü) boyutun büyük bölümünü oluşturur. CI, her hedef için **UPX ile sıkıştırılmış** sürüm ikili dosyaları yayımlar; UPX, ihmal edilebilir bir ek yükle başlangıçta kendini açar. Paketlenmiş ikili dosyalar dağıtmamayı tercih ederseniz, sıkıştırılmamış `-s -w` derlemesi yedek seçenektir.
+MTProto yığını (`gotd/td` artı Telegram Desktop'u taklit eden bir TLS kamuflaj çözücüsü) boyutun büyük bölümünü oluşturur. CI, her hedef için **UPX ile sıkıştırılmış** sürüm ikili dosyaları yayımlar, ayrıca UPX ihmal edilebilir bir ek yükle başlangıçta kendini açar. Paketlenmiş ikili dosyalar dağıtmamayı tercih ederseniz, sıkıştırılmamış `-s -w` derlemesi yedek seçenektir.
 
 ## Kullanım
 
@@ -54,7 +82,7 @@ Her komut, stdout'a tek bir JSON nesnesi yazar (`"ok": true | false`).
 
 | Komut | Amaç |
 |---|---|
-| `send-code --phone <number>` | Girişi başlat; Telegram giriş kodunu gönderir |
+| `send-code --phone <number>` | Girişi başlat, Telegram giriş kodunu gönderir |
 | `sign-in --phone <number> --code <code> [--password <2fa>]` | Girişi tamamla |
 | `bot-login --token <token>` | Bot olarak oturum aç (sınırlı) |
 | `check-auth` (alias `status`) | Kimlik doğrulama durumunu bildir |
@@ -74,18 +102,18 @@ Her komut, stdout'a tek bir JSON nesnesi yazar (`"ok": true | false`).
 |---|---|---|
 | `MTPROTO_STORE_STATE` | `$HOME/.mtproto-store` | Durum dizini (oturum, hedef yapılandırması, günlükler) |
 | `MTPROTO_STORE_TAG` | `MTPS` | Bu aracın depolama kanallarını işaretleyen sonek |
-| `MTPROTO_STORE_LABEL` | - | Yüklenen her öğenin meta verisinde `label` olarak saklanan isteğe bağlı ad (`list-remote` tarafından döndürülür) |
+| `MTPROTO_STORE_LABEL` | (yok) | Yüklenen her öğenin meta verisinde `label` olarak saklanan isteğe bağlı ad (`list-remote` tarafından döndürülür) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | my.telegram.org adresinden kendi `api_id` değeriniz |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | Kendi `api_hash` değeriniz |
-| `MTPROTO_STORE_CHUNK_MB` | `1900` | Parça başına en fazla MiB; daha büyük bir dosya parçalara ve bir manifeste bölünür |
+| `MTPROTO_STORE_CHUNK_MB` | `1900` | Parça başına en fazla MiB, daha büyük bir dosya parçalara ve bir manifeste bölünür |
 | `MTPROTO_STORE_THREADS` | `4` | Paralel aktarım iş parçacıkları |
 | `MTPROTO_STORE_PART_KB` | `512` | Aktarım parça boyutu, KiB cinsinden |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | (yok) | İsteğe bağlı [age](https://age-encryption.org) parolası (simetrik: şifreler ve şifre çözer) |
+| `MTPROTO_STORE_AGE_RECIPIENT` | (yok) | Şifrelemek için age X25519 genel anahtar(lar)ı (asimetrik) |
+| `MTPROTO_STORE_AGE_IDENTITY` | (yok) | Şifre çözmek için age X25519 gizli anahtarı veya ona giden bir yol |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | İşlem başına zaman aşımı, saniye cinsinden |
-| `MTPROTO_STORE_AGE_PASSPHRASE` | - | İsteğe bağlı [age](https://age-encryption.org) parolası (simetrik: şifreler ve şifre çözer) |
-| `MTPROTO_STORE_AGE_RECIPIENT` | - | Şifrelemek için age X25519 genel anahtar(lar)ı (asimetrik) |
-| `MTPROTO_STORE_AGE_IDENTITY` | - | Şifre çözmek için age X25519 gizli anahtarı veya ona giden bir yol |
 
-**Şifreleme notu:** Telegram kanalları uçtan uca şifreli değildir. Şifreli metin depolamak için `MTPROTO_STORE_AGE_PASSPHRASE` (veya bir alıcı) ayarlayın; yük o zaman sunucudan gizlidir, ancak başlık meta verisi (ad, boyutlar) değildir. Parolayı/anahtarı güvende tutun: onsuz, şifrelenmiş nesneler kurtarılamaz.
+**Şifreleme notu:** Telegram kanalları uçtan uca şifreli değildir. Şifreli metin depolamak için `MTPROTO_STORE_AGE_PASSPHRASE` (veya bir alıcı) ayarlayın, yük o zaman sunucudan gizlidir, ancak başlık meta verisi (ad, boyutlar) değildir. Parolayı veya anahtarı güvende tutun: onsuz, şifrelenmiş nesneler kurtarılamaz.
 
 **Hizmet Şartları notu:** yerleşik varsayılanlar resmi Telegram Desktop istemcisini taklit eder. Kendi dağıtımlarınız için <https://my.telegram.org> adresinden kendi `api_id` / `api_hash` değerinizi edinip ayarlayın ve Telegram'ın Hizmet Şartları'nı inceleyin. Hesabınızı nasıl kullandığınızdan siz sorumlusunuz.
 
@@ -104,16 +132,25 @@ Durum dizini, aracın çalıştırmalar arasında sakladığı her şeyi `$MTPRO
 
 ## Teşekkür
 
-Bu aracın çekirdeği başlangıçta **Ash ([@ash-iir](https://github.com/ash-iir))** tarafından yazılmıştır; üzerine inşa edildiği derlenmiş MTProto depolama istemcisini o tasarlamıştır. Orijinal çalışmanın tüm kredisi yazarına aittir. Bu depo, o çalışmayı çıkararak, markasını kaldırarak ve genelleştirerek bağımsız, yeniden kullanılabilir bir araca dönüştürür.
+Bu aracın çekirdeği başlangıçta **Ash ([@ash-iir](https://github.com/ash-iir))** tarafından yazılmıştır, üzerine inşa edildiği derlenmiş MTProto depolama istemcisini o tasarlamıştır. Orijinal çalışmanın tüm kredisi yazarına aittir. Bu depo, o çalışmayı çıkararak, markasını kaldırarak ve genelleştirerek bağımsız, yeniden kullanılabilir bir araca dönüştürür.
+
+## Yapay zeka aracıları
+
+Bu proje, yapay zeka ve aracı katkıcılarını memnuniyetle karşılar. Araç arayüzsüzdür ve betiklenebilir: her komut stdout'a tek bir JSON nesnesi yazar (`"ok": true | false`), bu da [CONTRACT.md](CONTRACT.md) içinde belirtilir ve otomasyon için [docs/AI-AGENTS.md](docs/AI-AGENTS.md) içinde açıklanır. Aracılar tarafından yazılan değişiklikler, insanlarınkiyle aynı inceleme ölçütüne tabidir, bkz. [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Belgelendirme
+
+Tam belgeler [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki) içinde, her dil için bir sayfa olarak bulunur. Makine tarafından okunabilir komut sözleşmesi [CONTRACT.md](CONTRACT.md) içinde, sürüm geçmişi [CHANGELOG.md](CHANGELOG.md) içinde ve raporlama kılavuzu [SECURITY.md](SECURITY.md) içinde yer alır. Her wiki sayfası ayrıca desteklenen tüm dillere çevrilmiştir, kendinizinkini yukarıdaki değiştiriciden seçin.
 
 ## Ayrıca bakınız
 
-- [**build.prop**](https://github.com/VictorGabriel7Dev/build.prop) - gerçek Pixel `build.prop` verilerinin göz atılabilir, otomatik güncellenen bir arşivi.
-- [**telegram-antispam-bot**](https://github.com/VictorGabriel7Dev/telegram-antispam-bot) - Telegram grupları için antispam moderasyon botu.
+- [build.prop](https://github.com/VictorGabriel7Dev/build.prop): gerçek Pixel `build.prop` verilerinin göz atılabilir, otomatik güncellenen bir arşivi.
+- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot): Telegram grupları için antispam moderasyon botu.
 
 ## İletişim
 
 - https://victorgabriel.dev
+- **Proje:** https://victorgabriel.dev/projetos/mtproto-store/
 - **GitHub:** @VictorGabriel7Dev https://github.com/VictorGabriel7Dev
 - **Telegram:** @VictorGabriel_Dev https://t.me/VictorGabriel_Dev
 - **Discord:** @VictorGabriel.dev https://discord.com/users/1481407654458036265
@@ -124,8 +161,12 @@ Bu aracın çekirdeği başlangıçta **Ash ([@ash-iir](https://github.com/ash-i
 
 ## Lisans
 
-**AGPL-3.0-or-later** - (C) Ash ([@ash-iir](https://github.com/ash-iir)) ve katkıda bulunanlar. [LICENSE](LICENSE) dosyasına bakın. Değiştirilmiş bir sürümü ağ hizmeti olarak çalıştırmak, sizi kaynağını sunmaya mecbur eder.
+**AGPL-3.0-or-later**, (C) Ash ([@ash-iir](https://github.com/ash-iir)) ve katkıda bulunanlar. [LICENSE](LICENSE) dosyasına bakın. Değiştirilmiş bir sürümü ağ hizmeti olarak çalıştırmak, sizi kaynağını sunmaya mecbur eder.
 
----
+## Ticari markalar
 
-`telegram` `mtproto` `gotd` `cloud-storage` `object-storage` `unlimited-storage` `cli` `golang` `static-binary` `cross-platform` `self-hosted` `file-storage` `chunked-upload` `mtproto-store`
+Telegram, Telegram FZ-LLC'nin tescilli markasıdır. MTProto, Telegram tarafından geliştirilen bir protokoldür. Bu proje bağımsızdır ve Telegram ile bağlantılı değildir, Telegram tarafından onaylanmamış veya desteklenmemiştir. Diğer tüm adlar ve ticari markalar ilgili sahiplerinin mülkiyetindedir.
+
+## Etiketler
+
+`telegram` `mtproto` `gotd` `cloud-storage` `object-storage` `unlimited-storage` `cli` `golang` `static-binary` `cross-platform` `self-hosted` `file-storage` `chunked-upload` `encryption` `mtproto-store`

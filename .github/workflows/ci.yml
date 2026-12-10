@@ -1,0 +1,63 @@
+# ======================================================================
+#  mtproto-store  ::  Telegram as unlimited object storage over MTProto
+#  A single self-contained CLI: log in, upload, download, list, verify,
+#  split and optionally encrypt, over the native MTProto protocol.
+#
+#  Copyright (C) 2026  Ash (@ash-iir) & VictorGabriel7Dev
+#  SPDX-License-Identifier: AGPL-3.0-or-later
+#  Originally authored by @ash-iir; full credit for the original work goes to its author.
+#
+#  Free software under the GNU AGPL v3 or later. NETWORK COPYLEFT: run a
+#  modified version, even as a service, and you MUST offer its source.
+#
+#  Site      : https://victorgabriel.dev
+#  Project   : https://victorgabriel.dev/projetos/mtproto-store/
+#  Source    : https://github.com/VictorGabriel7Dev/mtproto-store
+#  GitHub    : @VictorGabriel7Dev https://github.com/VictorGabriel7Dev
+#  Telegram  : @VictorGabriel_Dev https://t.me/VictorGabriel_Dev
+#  Discord   : @VictorGabriel.dev https://discord.com/users/1481407654458036265
+#  LinkedIn  : in/victorgabriel-dev https://www.linkedin.com/in/victorgabriel-dev
+#  Instagram : @VictorGabriel_Dev https://www.instagram.com/VictorGabriel_Dev
+#  WhatsApp  : @VictorGabriel_Dev https://wa.me/@VictorGabriel_Dev
+#  E-mail    : contato@victorgabriel.dev
+# ======================================================================
+
+# Cheap sanity check on every push and pull request: format, vet, tests, the
+# contract/branding/i18n guard and a vulnerability scan. The real build and
+# release live in build.yml (on a tag), keep this fast.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-go@3041bf56c941b39c61721a86cd11f3bb1338122a # v5.2.0
+        with:
+          # Latest patched toolchain so govulncheck sees a current standard library
+          # (an exact go.mod pin installs an old patch flagged for stdlib CVEs).
+          go-version: 'stable'
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { echo 'needs gofmt:'; gofmt -l .; exit 1; }
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        run: go test ./...
+      - name: go mod verify
+        run: go mod verify
+      - name: contract + branding + i18n guard
+        run: python3 scripts/check-sync.py
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          "$(go env GOPATH)/bin/govulncheck" ./...

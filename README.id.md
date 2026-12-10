@@ -1,12 +1,40 @@
-[English](README.md) | [Português](README.pt.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Русский](README.ru.md) | **Bahasa Indonesia** | [Türkçe](README.tr.md) | [Polski](README.pl.md) | [Nederlands](README.nl.md) | [Svenska](README.sv.md) | [Čeština](README.cs.md) | [Tiếng Việt](README.vi.md) | [中文](README.zh.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [فارسی](README.fa.md) | [हिन्दी](README.hi.md) | [العربية](README.ar.md) | [ไทย](README.th.md) | [Українська](README.uk.md)
+<!--
+  ======================================================================
+   mtproto-store  ::  Telegram as unlimited object storage over MTProto
+   A single self-contained CLI: log in, upload, download, list, verify,
+   split and optionally encrypt, over the native MTProto protocol.
+
+   Copyright (C) 2026  Ash (@ash-iir) & VictorGabriel7Dev
+   SPDX-License-Identifier: AGPL-3.0-or-later
+
+   Originally authored by @ash-iir; full credit for the original work
+   goes to its author. Packaged and maintained by VictorGabriel7Dev.
+
+   Free software under the GNU AGPL v3 or later. NETWORK COPYLEFT: run a
+   modified version, even as a service, and you MUST offer its source.
+
+   Site      : https://victorgabriel.dev
+   Project   : https://victorgabriel.dev/projetos/mtproto-store/
+   Source    : https://github.com/VictorGabriel7Dev/mtproto-store
+   GitHub    : @VictorGabriel7Dev https://github.com/VictorGabriel7Dev
+   Telegram  : @VictorGabriel_Dev https://t.me/VictorGabriel_Dev
+   Discord   : @VictorGabriel.dev https://discord.com/users/1481407654458036265
+   LinkedIn  : in/victorgabriel-dev https://www.linkedin.com/in/victorgabriel-dev
+   Instagram : @VictorGabriel_Dev https://www.instagram.com/VictorGabriel_Dev
+   WhatsApp  : @VictorGabriel_Dev https://wa.me/@VictorGabriel_Dev
+   E-mail    : contato@victorgabriel.dev
+  ======================================================================
+-->
 
 # mtproto-store
 
-*Gunakan Telegram sebagai penyimpanan objek tanpa batas berbasis potongan - melalui protokol MTProto native, sebagai satu biner CLI mandiri.*
+*Gunakan Telegram sebagai penyimpanan objek tanpa batas berbasis potongan, melalui protokol MTProto native, sebagai satu biner CLI mandiri.*
 
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/VictorGabriel7Dev/mtproto-store)](https://github.com/VictorGabriel7Dev/mtproto-store/releases)
 [![Languages](https://img.shields.io/badge/languages-22-orange.svg)](README.md)
+
+> **Languages:** [English](README.md) | [Português](README.pt.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Русский](README.ru.md) | Bahasa Indonesia | [Türkçe](README.tr.md) | [Polski](README.pl.md) | [Nederlands](README.nl.md) | [Svenska](README.sv.md) | [Čeština](README.cs.md) | [Tiếng Việt](README.vi.md) | [中文](README.zh.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [فارسی](README.fa.md) | [हिन्दी](README.hi.md) | [العربية](README.ar.md) | [ไทย](README.th.md) | [Українська](README.uk.md)
 
 Tanpa Python, tanpa API bot, tanpa runtime eksternal. Satu biner Go statis yang masuk ke akun pengguna Telegram melalui MTProto dan menyimpan berkas sembarang sebagai unggahan berpotongan di kanal privat.
 
@@ -15,8 +43,8 @@ Tanpa Python, tanpa API bot, tanpa runtime eksternal. Satu biner Go statis yang 
 - Masuk ke **akun pengguna** Telegram (nomor telepon -> kode login -> kata sandi 2FA opsional), meniru klien resmi Telegram Desktop, yang menjaga sesi tetap stabil dan menghindari konflik logout dengan klien lain.
 - Menyimpan berkas sembarang sebagai **unggahan berpotongan** di kanal privat, melewati batas ukuran bot (hingga 2 GB per berkas, atau 4 GB dengan Telegram Premium).
 - Membuat atau menggunakan kembali **kanal penyimpanan** privatnya sendiri, ditandai dengan sufiks yang dapat dikonfigurasi sehingga hanya menyentuh kanalnya sendiri.
-- Memecah berkas **berukuran berapa pun** ke beberapa dokumen yang diikat oleh sebuah manifest, sehingga batas per berkas tidak pernah membatasi satu objek; bagian-bagiannya disusun ulang dan diperiksa integritasnya saat diunduh.
-- Memverifikasi integritas dengan **sha256** tersimpan (diperiksa otomatis saat diunduh; perintah `verify` memeriksa ulang objek tersimpan tanpa mengunduhnya).
+- Memecah berkas **berukuran berapa pun** ke beberapa dokumen yang diikat oleh sebuah manifest, sehingga batas per berkas tidak pernah membatasi satu objek, dan bagian-bagiannya disusun ulang serta diperiksa integritasnya saat diunduh.
+- Memverifikasi integritas dengan **sha256** tersimpan, yang diperiksa otomatis saat diunduh, dan perintah `verify` memeriksa ulang objek tersimpan tanpa mengunduhnya.
 - **Enkripsi sisi klien** opsional dengan [age](https://age-encryption.org) (ikut serta, nonaktif secara bawaan), menjaga payload tetap privat dari server.
 - Mengalirkan kembali unduhan, menampilkan daftar item tersimpan, menahan pembatasan FLOOD_WAIT, dan mencetak JSON yang dapat dibaca mesin ke stdout (kode keluar bukan nol saat terjadi galat) untuk memudahkan skrip.
 
@@ -24,7 +52,7 @@ Dibangun di atas [`gotd/td`](https://github.com/gotd/td) (MTProto murni Go).
 
 ## Instalasi
 
-Unduh biner prabangun untuk platform Anda dari [rilis terbaru](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) - Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) dan Windows (amd64, arm64), setiap rilis juga menyertakan `SHA256SUMS.txt`. Biner Linux statis juga berjalan di Android. Atau bangun dari sumber (di bawah).
+Unduh biner prabangun untuk platform Anda dari [rilis terbaru](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest), untuk Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) dan Windows (amd64, arm64), setiap rilis juga menyertakan `SHA256SUMS.txt`. Biner Linux statis juga berjalan di Android. Atau bangun dari sumber (di bawah).
 
 ## Membangun
 
@@ -46,7 +74,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `-s -w -trimpath` | ~16 MB |
 | di atas, lalu `upx --best --lzma` | ~5-6 MB |
 
-Stack MTProto (`gotd/td` ditambah resolver kamuflase TLS yang meniru Telegram Desktop) adalah bagian terbesar dari ukurannya. CI menerbitkan biner rilis **terkompresi UPX** untuk setiap target; UPX mengekstrak dirinya sendiri saat startup dengan overhead yang dapat diabaikan. Jika Anda lebih suka tidak mendistribusikan biner yang dikemas, build `-s -w` tanpa kompresi adalah cadangannya.
+Stack MTProto (`gotd/td` ditambah resolver kamuflase TLS yang meniru Telegram Desktop) adalah bagian terbesar dari ukurannya. CI menerbitkan biner rilis **terkompresi UPX** untuk setiap target, dan UPX mengekstrak dirinya sendiri saat startup dengan overhead yang dapat diabaikan. Jika Anda lebih suka tidak mendistribusikan biner yang dikemas, build `-s -w` tanpa kompresi adalah cadangannya.
 
 ## Penggunaan
 
@@ -54,7 +82,7 @@ Setiap perintah mencetak satu objek JSON ke stdout (`"ok": true | false`).
 
 | Perintah | Tujuan |
 |---|---|
-| `send-code --phone <number>` | Mulai login; Telegram mengirim kode login |
+| `send-code --phone <number>` | Mulai login, Telegram mengirim kode login |
 | `sign-in --phone <number> --code <code> [--password <2fa>]` | Selesaikan login |
 | `bot-login --token <token>` | Masuk sebagai bot (terbatas) |
 | `check-auth` (alias `status`) | Laporkan status autentikasi |
@@ -74,18 +102,18 @@ Setiap perintah mencetak satu objek JSON ke stdout (`"ok": true | false`).
 |---|---|---|
 | `MTPROTO_STORE_STATE` | `$HOME/.mtproto-store` | Direktori status (sesi, konfigurasi tujuan, log) |
 | `MTPROTO_STORE_TAG` | `MTPS` | Sufiks yang menandai kanal penyimpanan alat ini |
-| `MTPROTO_STORE_LABEL` | - | Nama opsional yang disimpan sebagai `label` di metadata setiap item yang diunggah (dikembalikan oleh `list-remote`) |
+| `MTPROTO_STORE_LABEL` | (tidak ada) | Nama opsional yang disimpan sebagai `label` di metadata setiap item yang diunggah (dikembalikan oleh `list-remote`) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | `api_id` Anda sendiri dari my.telegram.org |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | `api_hash` Anda sendiri |
-| `MTPROTO_STORE_CHUNK_MB` | `1900` | MiB maksimum per bagian; berkas yang lebih besar dipecah menjadi beberapa bagian plus sebuah manifest |
+| `MTPROTO_STORE_CHUNK_MB` | `1900` | MiB maksimum per bagian, berkas yang lebih besar dipecah menjadi beberapa bagian plus sebuah manifest |
 | `MTPROTO_STORE_THREADS` | `4` | Thread transfer paralel |
 | `MTPROTO_STORE_PART_KB` | `512` | Ukuran bagian transfer, dalam KiB |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | (tidak ada) | Frasa sandi [age](https://age-encryption.org) opsional (simetris: mengenkripsi dan mendekripsi) |
+| `MTPROTO_STORE_AGE_RECIPIENT` | (tidak ada) | Kunci publik age X25519 untuk mengenkripsi (asimetris) |
+| `MTPROTO_STORE_AGE_IDENTITY` | (tidak ada) | Kunci rahasia age X25519, atau jalur ke salah satunya, untuk mendekripsi |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Batas waktu per operasi, dalam detik |
-| `MTPROTO_STORE_AGE_PASSPHRASE` | - | Frasa sandi [age](https://age-encryption.org) opsional (simetris: mengenkripsi dan mendekripsi) |
-| `MTPROTO_STORE_AGE_RECIPIENT` | - | Kunci publik age X25519 untuk mengenkripsi (asimetris) |
-| `MTPROTO_STORE_AGE_IDENTITY` | - | Kunci rahasia age X25519, atau jalur ke salah satunya, untuk mendekripsi |
 
-**Catatan enkripsi:** Kanal Telegram tidak dienkripsi ujung-ke-ujung. Atur `MTPROTO_STORE_AGE_PASSPHRASE` (atau penerima) untuk menyimpan ciphertext; payload kemudian privat dari server, meskipun metadata keterangan (nama, ukuran) tidak. Jaga frasa sandi/kunci tetap aman: tanpanya, objek terenkripsi tidak dapat dipulihkan.
+**Catatan enkripsi:** Kanal Telegram tidak dienkripsi ujung-ke-ujung. Atur `MTPROTO_STORE_AGE_PASSPHRASE` (atau penerima) untuk menyimpan ciphertext, payload kemudian privat dari server, meskipun metadata keterangan (nama, ukuran) tidak. Jaga frasa sandi atau kunci tetap aman: tanpanya, objek terenkripsi tidak dapat dipulihkan.
 
 **Catatan Ketentuan Layanan:** nilai bawaan yang tertanam meniru klien resmi Telegram Desktop. Untuk penerapan Anda sendiri, dapatkan dan atur `api_id` / `api_hash` Anda sendiri di <https://my.telegram.org> dan tinjau Ketentuan Layanan Telegram. Anda bertanggung jawab atas cara Anda menggunakan akun Anda.
 
@@ -106,14 +134,23 @@ Direktori status menyimpan semua yang disimpan alat ini di antara proses, di baw
 
 Inti dari alat ini awalnya ditulis oleh **Ash ([@ash-iir](https://github.com/ash-iir))**, yang merancang klien penyimpanan MTProto terkompilasi yang menjadi dasarnya. Seluruh penghargaan atas karya asli diberikan kepada penulisnya. Repositori ini mengekstrak, menghapus merek, dan menggeneralisasi karya tersebut menjadi alat mandiri yang dapat digunakan kembali.
 
+## Agen AI
+
+Proyek ini menyambut kontributor AI dan agen. Alat ini tanpa antarmuka dan dapat diskrip: setiap perintah mencetak satu objek JSON ke stdout (`"ok": true | false`), yang dispesifikasikan dalam [CONTRACT.md](CONTRACT.md) dan dijelaskan untuk otomasi dalam [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Perubahan yang ditulis oleh agen dinilai dengan standar tinjauan yang sama seperti perubahan manusia, lihat [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Dokumentasi
+
+Dokumentasi lengkap berada di [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), satu halaman per bahasa. Kontrak perintah yang dapat dibaca mesin ada di [CONTRACT.md](CONTRACT.md), riwayat versi ada di [CHANGELOG.md](CHANGELOG.md), dan panduan pelaporan ada di [SECURITY.md](SECURITY.md). Setiap halaman wiki juga diterjemahkan ke semua bahasa yang didukung, pilih milik Anda dari pengalih di bagian atas.
+
 ## Lihat juga
 
-- [**build.prop**](https://github.com/VictorGabriel7Dev/build.prop) - arsip data `build.prop` Pixel asli yang dapat dijelajahi dan diperbarui otomatis.
-- [**telegram-antispam-bot**](https://github.com/VictorGabriel7Dev/telegram-antispam-bot) - bot moderasi antispam untuk grup Telegram.
+- [build.prop](https://github.com/VictorGabriel7Dev/build.prop): arsip data `build.prop` Pixel asli yang dapat dijelajahi dan diperbarui otomatis.
+- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot): bot moderasi antispam untuk grup Telegram.
 
 ## Kontak
 
 - https://victorgabriel.dev
+- **Proyek:** https://victorgabriel.dev/projetos/mtproto-store/
 - **GitHub:** @VictorGabriel7Dev https://github.com/VictorGabriel7Dev
 - **Telegram:** @VictorGabriel_Dev https://t.me/VictorGabriel_Dev
 - **Discord:** @VictorGabriel.dev https://discord.com/users/1481407654458036265
@@ -124,8 +161,12 @@ Inti dari alat ini awalnya ditulis oleh **Ash ([@ash-iir](https://github.com/ash
 
 ## Lisensi
 
-**AGPL-3.0-or-later** - (C) Ash ([@ash-iir](https://github.com/ash-iir)) dan kontributor. Lihat [LICENSE](LICENSE). Menjalankan versi yang dimodifikasi sebagai layanan jaringan mewajibkan Anda menawarkan sumbernya.
+**AGPL-3.0-or-later**, (C) Ash ([@ash-iir](https://github.com/ash-iir)) dan kontributor. Lihat [LICENSE](LICENSE). Menjalankan versi yang dimodifikasi sebagai layanan jaringan mewajibkan Anda menawarkan sumbernya.
 
----
+## Merek dagang
 
-`telegram` `mtproto` `gotd` `cloud-storage` `object-storage` `unlimited-storage` `cli` `golang` `static-binary` `cross-platform` `self-hosted` `file-storage` `chunked-upload` `mtproto-store`
+Telegram adalah merek dagang dari Telegram FZ-LLC. MTProto adalah protokol yang dikembangkan oleh Telegram. Proyek ini independen dan tidak berafiliasi dengan, didukung oleh, atau disponsori oleh Telegram. Semua nama dan merek dagang lainnya adalah milik pemiliknya masing-masing.
+
+## Tag
+
+`telegram` `mtproto` `gotd` `cloud-storage` `object-storage` `unlimited-storage` `cli` `golang` `static-binary` `cross-platform` `self-hosted` `file-storage` `chunked-upload` `encryption` `mtproto-store`

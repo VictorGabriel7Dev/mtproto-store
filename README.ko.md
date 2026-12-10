@@ -1,12 +1,40 @@
-[English](README.md) | [Português](README.pt.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Русский](README.ru.md) | [Bahasa Indonesia](README.id.md) | [Türkçe](README.tr.md) | [Polski](README.pl.md) | [Nederlands](README.nl.md) | [Svenska](README.sv.md) | [Čeština](README.cs.md) | [Tiếng Việt](README.vi.md) | [中文](README.zh.md) | [日本語](README.ja.md) | **한국어** | [فارسی](README.fa.md) | [हिन्दी](README.hi.md) | [العربية](README.ar.md) | [ไทย](README.th.md) | [Українська](README.uk.md)
+<!--
+  ======================================================================
+   mtproto-store  ::  Telegram as unlimited object storage over MTProto
+   A single self-contained CLI: log in, upload, download, list, verify,
+   split and optionally encrypt, over the native MTProto protocol.
+
+   Copyright (C) 2026  Ash (@ash-iir) & VictorGabriel7Dev
+   SPDX-License-Identifier: AGPL-3.0-or-later
+
+   Originally authored by @ash-iir; full credit for the original work
+   goes to its author. Packaged and maintained by VictorGabriel7Dev.
+
+   Free software under the GNU AGPL v3 or later. NETWORK COPYLEFT: run a
+   modified version, even as a service, and you MUST offer its source.
+
+   Site      : https://victorgabriel.dev
+   Project   : https://victorgabriel.dev/projetos/mtproto-store/
+   Source    : https://github.com/VictorGabriel7Dev/mtproto-store
+   GitHub    : @VictorGabriel7Dev https://github.com/VictorGabriel7Dev
+   Telegram  : @VictorGabriel_Dev https://t.me/VictorGabriel_Dev
+   Discord   : @VictorGabriel.dev https://discord.com/users/1481407654458036265
+   LinkedIn  : in/victorgabriel-dev https://www.linkedin.com/in/victorgabriel-dev
+   Instagram : @VictorGabriel_Dev https://www.instagram.com/VictorGabriel_Dev
+   WhatsApp  : @VictorGabriel_Dev https://wa.me/@VictorGabriel_Dev
+   E-mail    : contato@victorgabriel.dev
+  ======================================================================
+-->
 
 # mtproto-store
 
-*Telegram 을 무제한의 청크 분할 오브젝트 스토리지로 활용 - 네이티브 MTProto 프로토콜을 통해, 단일의 자기 완결형 CLI 바이너리로.*
+*네이티브 MTProto 프로토콜을 통해 Telegram 을 무제한의 청크 분할 오브젝트 스토리지로 활용하세요, 단일의 자기 완결형 CLI 바이너리로.*
 
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/VictorGabriel7Dev/mtproto-store)](https://github.com/VictorGabriel7Dev/mtproto-store/releases)
 [![Languages](https://img.shields.io/badge/languages-22-orange.svg)](README.md)
+
+> **Languages:** [English](README.md) | [Português](README.pt.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Русский](README.ru.md) | [Bahasa Indonesia](README.id.md) | [Türkçe](README.tr.md) | [Polski](README.pl.md) | [Nederlands](README.nl.md) | [Svenska](README.sv.md) | [Čeština](README.cs.md) | [Tiếng Việt](README.vi.md) | [中文](README.zh.md) | [日本語](README.ja.md) | 한국어 | [فارسی](README.fa.md) | [हिन्दी](README.hi.md) | [العربية](README.ar.md) | [ไทย](README.th.md) | [Українська](README.uk.md)
 
 Python 도, bot API 도, 외부 런타임도 필요 없습니다. MTProto 를 통해 Telegram 사용자 계정에 로그인하고, 임의의 파일을 비공개 채널에 청크 분할 업로드로 저장하는 단일 정적 Go 바이너리입니다.
 
@@ -24,7 +52,7 @@ Python 도, bot API 도, 외부 런타임도 필요 없습니다. MTProto 를 �
 
 ## 설치
 
-사용 중인 플랫폼에 맞는 사전 빌드된 바이너리를 [최신 릴리스](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest)에서 다운로드하세요 - Linux(arm64, armv7, amd64, 386), macOS(amd64, arm64), Windows(amd64, arm64) 를 지원하며, 각 릴리스에는 `SHA256SUMS.txt` 도 함께 제공됩니다. 정적 Linux 바이너리는 Android 에서도 실행됩니다. 또는 소스에서 빌드하세요(아래 참조).
+사용 중인 플랫폼에 맞는 사전 빌드된 바이너리를 [최신 릴리스](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest)에서 다운로드하세요, Linux(arm64, armv7, amd64, 386), macOS(amd64, arm64), Windows(amd64, arm64) 를 지원하며, 각 릴리스에는 `SHA256SUMS.txt` 도 함께 제공됩니다. 정적 Linux 바이너리는 Android 에서도 실행됩니다. 또는 소스에서 빌드하세요(아래 참조).
 
 ## 빌드
 
@@ -74,16 +102,16 @@ MTProto 스택(`gotd/td` 에 Telegram Desktop 을 흉내 내는 TLS 위장 리�
 |---|---|---|
 | `MTPROTO_STORE_STATE` | `$HOME/.mtproto-store` | 상태 디렉터리(세션, 대상 설정, 로그) |
 | `MTPROTO_STORE_TAG` | `MTPS` | 이 도구의 스토리지 채널을 표시하는 접미사 |
-| `MTPROTO_STORE_LABEL` | - | 업로드한 각 항목의 메타데이터에 `label`로 저장되는 선택적 이름 (`list-remote`에서 반환) |
+| `MTPROTO_STORE_LABEL` | (없음) | 업로드한 각 항목의 메타데이터에 `label`로 저장되는 선택적 이름 (`list-remote`에서 반환) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | my.telegram.org 에서 받은 자신만의 `api_id` |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | 자신만의 `api_hash` |
 | `MTPROTO_STORE_CHUNK_MB` | `1900` | 파트당 최대 MiB. 이보다 큰 파일은 여러 파트와 매니페스트로 분할된다 |
 | `MTPROTO_STORE_THREADS` | `4` | 병렬 전송 스레드 수 |
 | `MTPROTO_STORE_PART_KB` | `512` | 전송 파트 크기 (KiB 단위) |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | (없음) | 옵트인 [age](https://age-encryption.org) 암호문구 (대칭 방식: 암호화와 복호화) |
+| `MTPROTO_STORE_AGE_RECIPIENT` | (없음) | 암호화 대상 age X25519 공개 키 (비대칭 방식) |
+| `MTPROTO_STORE_AGE_IDENTITY` | (없음) | 복호화용 age X25519 비밀 키 또는 그 경로 |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | 작업별 타임아웃 (초 단위) |
-| `MTPROTO_STORE_AGE_PASSPHRASE` | - | 옵트인 age 암호문구 (대칭 방식: 암호화와 복호화) |
-| `MTPROTO_STORE_AGE_RECIPIENT` | - | 암호화 대상 age X25519 공개 키 (비대칭 방식) |
-| `MTPROTO_STORE_AGE_IDENTITY` | - | 복호화용 age X25519 비밀 키 또는 그 경로 |
 
 **암호화 참고:** Telegram 채널은 종단 간 암호화되지 않습니다. 암호문을 저장하려면 `MTPROTO_STORE_AGE_PASSPHRASE`(또는 수신자)를 설정하세요. 그러면 페이로드는 서버로부터 비공개가 되지만, 캡션 메타데이터(이름, 크기)는 그렇지 않습니다. 암호문구/키를 안전하게 보관하세요: 그것이 없으면 암호화된 오브젝트는 복구할 수 없습니다.
 
@@ -106,14 +134,23 @@ MTProto 스택(`gotd/td` 에 Telegram Desktop 을 흉내 내는 TLS 위장 리�
 
 이 도구의 핵심은 원래 **Ash ([@ash-iir](https://github.com/ash-iir))** 가 작성했으며, 그는 이 도구의 기반이 되는 컴파일형 MTProto 스토리지 클라이언트를 설계했습니다. 원본 작업에 대한 모든 공로는 그 작성자에게 돌아갑니다. 이 저장소는 그 작업을 추출하고 브랜드 요소를 제거하여 독립적이고 재사용 가능한 도구로 일반화한 것입니다.
 
+## AI 에이전트
+
+이 프로젝트는 AI 및 에이전트 기여자를 환영합니다. 이 도구는 헤드리스이며 스크립트로 구동할 수 있습니다: 모든 명령은 단일 JSON 오브젝트를 stdout 에 출력하며(`"ok": true | false`), 이는 [CONTRACT.md](CONTRACT.md) 에 명세되어 있고 자동화를 위한 설명은 [docs/AI-AGENTS.md](docs/AI-AGENTS.md) 에 있습니다. 에이전트가 작성한 변경 사항도 사람의 것과 동일한 검토 기준을 적용받습니다, [CONTRIBUTING.md](CONTRIBUTING.md) 를 참조하세요.
+
+## 문서
+
+전체 문서는 [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki) 에 있으며, 언어당 한 페이지입니다. 기계가 읽을 수 있는 명령 계약은 [CONTRACT.md](CONTRACT.md) 에, 버전 기록은 [CHANGELOG.md](CHANGELOG.md) 에, 보고 지침은 [SECURITY.md](SECURITY.md) 에 있습니다. 모든 위키 페이지는 지원되는 모든 언어로도 번역되어 있으니, 상단의 전환기에서 원하는 언어를 선택하세요.
+
 ## 함께 보기
 
-- [**build.prop**](https://github.com/VictorGabriel7Dev/build.prop) - 실제 Pixel 의 `build.prop` 데이터를 탐색할 수 있고 자동으로 업데이트되는 아카이브.
-- [**telegram-antispam-bot**](https://github.com/VictorGabriel7Dev/telegram-antispam-bot) - Telegram 그룹용 스팸 방지 모더레이션 bot.
+- [build.prop](https://github.com/VictorGabriel7Dev/build.prop): 실제 Pixel 의 `build.prop` 데이터를 탐색할 수 있고 자동으로 업데이트되는 아카이브.
+- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot): Telegram 그룹용 스팸 방지 모더레이션 bot.
 
 ## 연락처
 
 - https://victorgabriel.dev
+- **프로젝트:** https://victorgabriel.dev/projetos/mtproto-store/
 - **GitHub:** @VictorGabriel7Dev https://github.com/VictorGabriel7Dev
 - **Telegram:** @VictorGabriel_Dev https://t.me/VictorGabriel_Dev
 - **Discord:** @VictorGabriel.dev https://discord.com/users/1481407654458036265
@@ -124,8 +161,12 @@ MTProto 스택(`gotd/td` 에 Telegram Desktop 을 흉내 내는 TLS 위장 리�
 
 ## 라이선스
 
-**AGPL-3.0-or-later** - (C) Ash ([@ash-iir](https://github.com/ash-iir)) 및 기여자들. [LICENSE](LICENSE) 를 참조하세요. 수정된 버전을 네트워크 서비스로 운영하면 그 소스를 제공할 의무가 발생합니다.
+**AGPL-3.0-or-later**, (C) Ash ([@ash-iir](https://github.com/ash-iir)) 및 기여자들. [LICENSE](LICENSE) 를 참조하세요. 수정된 버전을 네트워크 서비스로 운영하면 그 소스를 제공할 의무가 발생합니다.
 
----
+## 상표
 
-`telegram` `mtproto` `gotd` `cloud-storage` `object-storage` `unlimited-storage` `cli` `golang` `static-binary` `cross-platform` `self-hosted` `file-storage` `chunked-upload` `mtproto-store`
+Telegram 은 Telegram FZ-LLC 의 상표입니다. MTProto 는 Telegram 이 개발한 프로토콜입니다. 이 프로젝트는 독립적이며 Telegram 과 제휴하거나, Telegram 의 보증 또는 후원을 받지 않습니다. 그 밖의 모든 이름과 상표는 각 소유자의 재산입니다.
+
+## 태그
+
+`telegram` `mtproto` `gotd` `cloud-storage` `object-storage` `unlimited-storage` `cli` `golang` `static-binary` `cross-platform` `self-hosted` `file-storage` `chunked-upload` `encryption` `mtproto-store`

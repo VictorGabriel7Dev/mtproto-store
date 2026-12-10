@@ -1,12 +1,40 @@
-[English](README.md) | [Português](README.pt.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Русский](README.ru.md) | [Bahasa Indonesia](README.id.md) | [Türkçe](README.tr.md) | [Polski](README.pl.md) | [Nederlands](README.nl.md) | **Svenska** | [Čeština](README.cs.md) | [Tiếng Việt](README.vi.md) | [中文](README.zh.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [فارسی](README.fa.md) | [हिन्दी](README.hi.md) | [العربية](README.ar.md) | [ไทย](README.th.md) | [Українська](README.uk.md)
+<!--
+  ======================================================================
+   mtproto-store  ::  Telegram as unlimited object storage over MTProto
+   A single self-contained CLI: log in, upload, download, list, verify,
+   split and optionally encrypt, over the native MTProto protocol.
+
+   Copyright (C) 2026  Ash (@ash-iir) & VictorGabriel7Dev
+   SPDX-License-Identifier: AGPL-3.0-or-later
+
+   Originally authored by @ash-iir; full credit for the original work
+   goes to its author. Packaged and maintained by VictorGabriel7Dev.
+
+   Free software under the GNU AGPL v3 or later. NETWORK COPYLEFT: run a
+   modified version, even as a service, and you MUST offer its source.
+
+   Site      : https://victorgabriel.dev
+   Project   : https://victorgabriel.dev/projetos/mtproto-store/
+   Source    : https://github.com/VictorGabriel7Dev/mtproto-store
+   GitHub    : @VictorGabriel7Dev https://github.com/VictorGabriel7Dev
+   Telegram  : @VictorGabriel_Dev https://t.me/VictorGabriel_Dev
+   Discord   : @VictorGabriel.dev https://discord.com/users/1481407654458036265
+   LinkedIn  : in/victorgabriel-dev https://www.linkedin.com/in/victorgabriel-dev
+   Instagram : @VictorGabriel_Dev https://www.instagram.com/VictorGabriel_Dev
+   WhatsApp  : @VictorGabriel_Dev https://wa.me/@VictorGabriel_Dev
+   E-mail    : contato@victorgabriel.dev
+  ======================================================================
+-->
 
 # mtproto-store
 
-*Använd Telegram som obegränsad objektlagring i delar - via det inbyggda MTProto-protokollet, som en enda fristående CLI-binär.*
+*Använd Telegram som obegränsad, uppdelad objektlagring via det inbyggda MTProto-protokollet, som en enda fristående CLI-binär.*
 
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/VictorGabriel7Dev/mtproto-store)](https://github.com/VictorGabriel7Dev/mtproto-store/releases)
 [![Languages](https://img.shields.io/badge/languages-22-orange.svg)](README.md)
+
+> **Languages:** [English](README.md) | [Português](README.pt.md) | [Español](README.es.md) | [Italiano](README.it.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Русский](README.ru.md) | [Bahasa Indonesia](README.id.md) | [Türkçe](README.tr.md) | [Polski](README.pl.md) | [Nederlands](README.nl.md) | Svenska | [Čeština](README.cs.md) | [Tiếng Việt](README.vi.md) | [中文](README.zh.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [فارسی](README.fa.md) | [हिन्दी](README.hi.md) | [العربية](README.ar.md) | [ไทย](README.th.md) | [Українська](README.uk.md)
 
 Inget Python, inget bot-API, ingen extern körmiljö. En enda statisk Go-binär som loggar in på ett Telegram-användarkonto över MTProto och lagrar godtyckliga filer som uppdelade uppladdningar i en privat kanal.
 
@@ -15,8 +43,8 @@ Inget Python, inget bot-API, ingen extern körmiljö. En enda statisk Go-binär 
 - Loggar in på ett Telegram-**användarkonto** (telefonnummer -> inloggningskod -> valfritt 2FA-lösenord) och emulerar den officiella Telegram Desktop-klienten, vilket håller sessionerna stabila och undviker utloggningskonflikter med andra klienter.
 - Lagrar godtyckliga filer som **uppdelade uppladdningar** i en privat kanal och kringgår botens storleksgränser (upp till 2 GB per fil, eller 4 GB med Telegram Premium).
 - Skapar eller återanvänder sin egen privata **lagringskanal**, märkt med ett konfigurerbart suffix så att den bara rör sina egna kanaler.
-- Delar upp filer **av valfri storlek** över flera dokument som binds samman av ett manifest, så att taket per fil aldrig begränsar ett enskilt objekt; delarna sätts ihop igen och integritetskontrolleras vid nedladdning.
-- Verifierar integriteten med en lagrad **sha256** (kontrolleras automatiskt vid nedladdning; kommandot `verify` kontrollerar ett lagrat objekt på nytt utan att ladda ner det).
+- Delar upp filer **av valfri storlek** över flera dokument som binds samman av ett manifest, så att taket per fil aldrig begränsar ett enskilt objekt, och delarna sätts ihop igen och integritetskontrolleras vid nedladdning.
+- Verifierar integriteten med en lagrad **sha256**, kontrollerad automatiskt vid nedladdning, och kommandot `verify` kontrollerar ett lagrat objekt på nytt utan att ladda ner det.
 - Valfri **klientsidig kryptering** med [age](https://age-encryption.org) (tillval, av som standard), som håller nyttolasterna privata från servern.
 - Strömmar tillbaka nedladdningar, listar lagrade objekt, står emot FLOOD_WAIT-strypning och skriver ut maskinläsbar JSON på stdout (nollskild avslutningskod vid fel) för enkel skriptning.
 
@@ -24,7 +52,7 @@ Byggd på [`gotd/td`](https://github.com/gotd/td) (ren Go-MTProto).
 
 ## Installation
 
-Ladda ner en förbyggd binär för din plattform från den [senaste releasen](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) - Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) och Windows (amd64, arm64), och varje release levererar även `SHA256SUMS.txt`. De statiska Linux-binärerna körs även på Android. Eller bygg från källkod (nedan).
+Ladda ner en förbyggd binär för din plattform från den [senaste releasen](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest), för Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) och Windows (amd64, arm64), och varje release levererar även `SHA256SUMS.txt`. De statiska Linux-binärerna körs även på Android. Eller bygg från källkod (nedan).
 
 ## Bygga
 
@@ -32,7 +60,7 @@ Ladda ner en förbyggd binär för din plattform från den [senaste releasen](ht
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mtproto-store .
 ```
 
-`-ldflags="-s -w" -trimpath` tar bort felsökningssymbolerna och DWARF-tabellerna (cirka 23 MB -> 16 MB). Den korskompilerar statiskt för valfri målplattform (ingen CGO), och samma statiska Linux-binärer körs på Android (arm64-v8a, armeabi-v7a, x86_64, x86):
+`-ldflags="-s -w" -trimpath` tar bort felsökningssymbolerna och DWARF-tabellerna (cirka 23 MB ner till 16 MB). Den korskompilerar statiskt för valfri målplattform (ingen CGO), och samma statiska Linux-binärer körs på Android (arm64-v8a, armeabi-v7a, x86_64, x86):
 
 ```sh
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtproto-store .
@@ -46,7 +74,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `-s -w -trimpath` | ~16 MB |
 | samma som ovan, sedan `upx --best --lzma` | ~5-6 MB |
 
-MTProto-stacken (`gotd/td` plus en TLS-kamouflageresolver som efterliknar Telegram Desktop) står för merparten av storleken. CI publicerar **UPX-komprimerade** release-binärer för varje målplattform; UPX packar upp sig själv vid start med försumbar overhead. Om du föredrar att inte distribuera packade binärer är den okomprimerade `-s -w`-byggningen reservalternativet.
+MTProto-stacken (`gotd/td` plus en TLS-kamouflageresolver som efterliknar Telegram Desktop) står för merparten av storleken. CI publicerar **UPX-komprimerade** release-binärer för varje målplattform, och UPX packar upp sig själv vid start med försumbar overhead. Om du föredrar att inte distribuera packade binärer är den okomprimerade `-s -w`-byggningen reservalternativet.
 
 ## Användning
 
@@ -54,7 +82,7 @@ Varje kommando skriver ut ett enda JSON-objekt till stdout (`"ok": true | false`
 
 | Kommando | Syfte |
 |---|---|
-| `send-code --phone <number>` | Starta inloggning; Telegram skickar inloggningskoden |
+| `send-code --phone <number>` | Starta inloggning, Telegram skickar inloggningskoden |
 | `sign-in --phone <number> --code <code> [--password <2fa>]` | Slutför inloggning |
 | `bot-login --token <token>` | Logga in som bot (begränsat) |
 | `check-auth` (alias `status`) | Rapportera autentiseringstillstånd |
@@ -74,18 +102,18 @@ Varje kommando skriver ut ett enda JSON-objekt till stdout (`"ok": true | false`
 |---|---|---|
 | `MTPROTO_STORE_STATE` | `$HOME/.mtproto-store` | Tillståndskatalog (session, destinationskonfiguration, loggar) |
 | `MTPROTO_STORE_TAG` | `MTPS` | Suffix som markerar det här verktygets lagringskanaler |
-| `MTPROTO_STORE_LABEL` | - | Valfritt namn som sparas som `label` i metadata för varje uppladdat objekt (returneras av `list-remote`) |
+| `MTPROTO_STORE_LABEL` | (ingen) | Valfritt namn som sparas som `label` i metadata för varje uppladdat objekt (returneras av `list-remote`) |
 | `MTPROTO_STORE_API_ID` | Telegram Desktop | Ditt eget `api_id` från my.telegram.org |
 | `MTPROTO_STORE_API_HASH` | Telegram Desktop | Ditt eget `api_hash` |
-| `MTPROTO_STORE_CHUNK_MB` | `1900` | Max MiB per del; en större fil delas upp i delar plus ett manifest |
+| `MTPROTO_STORE_CHUNK_MB` | `1900` | Max MiB per del, en större fil delas upp i delar plus ett manifest |
 | `MTPROTO_STORE_THREADS` | `4` | Parallella överföringstrådar |
 | `MTPROTO_STORE_PART_KB` | `512` | Överföringens delstorlek, i KiB |
+| `MTPROTO_STORE_AGE_PASSPHRASE` | (ingen) | Valfri [age](https://age-encryption.org)-lösenfras (symmetrisk: krypterar och dekrypterar) |
+| `MTPROTO_STORE_AGE_RECIPIENT` | (ingen) | age X25519-publik(a) nyckel(nycklar) att kryptera till (asymmetriskt) |
+| `MTPROTO_STORE_AGE_IDENTITY` | (ingen) | age X25519-hemlig nyckel, eller en sökväg till en, för att dekryptera |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Tidsgräns per operation, i sekunder |
-| `MTPROTO_STORE_AGE_PASSPHRASE` | - | Valfri [age](https://age-encryption.org)-lösenfras (symmetrisk: krypterar och dekrypterar) |
-| `MTPROTO_STORE_AGE_RECIPIENT` | - | age X25519-publik(a) nyckel(nycklar) att kryptera till (asymmetriskt) |
-| `MTPROTO_STORE_AGE_IDENTITY` | - | age X25519-hemlig nyckel, eller en sökväg till en, för att dekryptera |
 
-**Krypteringsnot:** Telegram-kanaler är inte totalsträckskrypterade. Ange `MTPROTO_STORE_AGE_PASSPHRASE` (eller en mottagare) för att lagra chiffertext; nyttolasten är då privat från servern, men bildtextens metadata (namn, storlekar) är det inte. Håll lösenfrasen/nyckeln säker: utan den kan krypterade objekt inte återställas.
+**Krypteringsnot:** Telegram-kanaler är inte totalsträckskrypterade. Ange `MTPROTO_STORE_AGE_PASSPHRASE` (eller en mottagare) för att lagra chiffertext, så är nyttolasten privat från servern, men bildtextens metadata (namn, storlekar) är det inte. Håll lösenfrasen eller nyckeln säker: utan den kan krypterade objekt inte återställas.
 
 **Villkor för tjänsten (not):** de inbyggda standardvärdena emulerar den officiella Telegram Desktop-klienten. För dina egna driftsättningar, skaffa och ange ditt eget `api_id` / `api_hash` på <https://my.telegram.org> och läs igenom Telegrams användarvillkor. Du är ansvarig för hur du använder ditt konto.
 
@@ -106,14 +134,23 @@ Tillståndskatalogen innehåller allt som verktyget behåller mellan körningar,
 
 Kärnan i det här verktyget skrevs ursprungligen av **Ash ([@ash-iir](https://github.com/ash-iir))**, som designade den kompilerade MTProto-lagringsklient som det bygger på. All heder för det ursprungliga arbetet går till dess upphovsperson. Det här arkivet extraherar det arbetet, tar bort varumärkningen och generaliserar det till ett fristående, återanvändbart verktyg.
 
+## AI-agenter
+
+Det här projektet välkomnar AI- och agentbidragsgivare. Verktyget är huvudlöst och skriptbart: varje kommando skriver ut ett enda JSON-objekt på stdout (`"ok": true | false`), specificerat i [CONTRACT.md](CONTRACT.md) och förklarat för automatisering i [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Agentförfattade ändringar hålls till samma granskningskrav som mänskliga, se [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Dokumentation
+
+Den fullständiga dokumentationen finns i [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), en sida per språk. Det maskinläsbara kommandokontraktet finns i [CONTRACT.md](CONTRACT.md), versionshistoriken i [CHANGELOG.md](CHANGELOG.md) och rapporteringsvägledningen i [SECURITY.md](SECURITY.md). Varje wiki-sida är också översatt till alla språk som stöds, välj din från växlaren högst upp.
+
 ## Se även
 
-- [**build.prop**](https://github.com/VictorGabriel7Dev/build.prop) - ett bläddringsbart, automatiskt uppdaterat arkiv med riktiga Pixel-`build.prop`-data.
-- [**telegram-antispam-bot**](https://github.com/VictorGabriel7Dev/telegram-antispam-bot) - antispam-modereringsbot för Telegram-grupper.
+- [build.prop](https://github.com/VictorGabriel7Dev/build.prop): ett bläddringsbart, automatiskt uppdaterat arkiv med riktiga Pixel-`build.prop`-data.
+- [telegram-antispam-bot](https://github.com/VictorGabriel7Dev/telegram-antispam-bot): en antispam-modereringsbot för Telegram-grupper.
 
-## Kontakt
+## Kontakter
 
 - https://victorgabriel.dev
+- **Projekt:** https://victorgabriel.dev/projetos/mtproto-store/
 - **GitHub:** @VictorGabriel7Dev https://github.com/VictorGabriel7Dev
 - **Telegram:** @VictorGabriel_Dev https://t.me/VictorGabriel_Dev
 - **Discord:** @VictorGabriel.dev https://discord.com/users/1481407654458036265
@@ -124,8 +161,12 @@ Kärnan i det här verktyget skrevs ursprungligen av **Ash ([@ash-iir](https://g
 
 ## Licens
 
-**AGPL-3.0-or-later** - (C) Ash ([@ash-iir](https://github.com/ash-iir)) och bidragsgivare. Se [LICENSE](LICENSE). Att köra en modifierad version som en nätverkstjänst förpliktar dig att erbjuda dess källkod.
+**AGPL-3.0-or-later**, (C) Ash ([@ash-iir](https://github.com/ash-iir)) och bidragsgivare. Se [LICENSE](LICENSE). Att köra en modifierad version som en nätverkstjänst förpliktar dig att erbjuda dess källkod.
 
----
+## Varumärken
 
-`telegram` `mtproto` `gotd` `cloud-storage` `object-storage` `unlimited-storage` `cli` `golang` `static-binary` `cross-platform` `self-hosted` `file-storage` `chunked-upload` `mtproto-store`
+Telegram är ett varumärke som tillhör Telegram FZ-LLC. MTProto är ett protokoll utvecklat av Telegram. Det här projektet är oberoende och är inte anslutet till, rekommenderat av eller sponsrat av Telegram. Alla andra namn och varumärken tillhör sina respektive ägare.
+
+## Taggar
+
+`telegram` `mtproto` `gotd` `cloud-storage` `object-storage` `unlimited-storage` `cli` `golang` `static-binary` `cross-platform` `self-hosted` `file-storage` `chunked-upload` `encryption` `mtproto-store`
