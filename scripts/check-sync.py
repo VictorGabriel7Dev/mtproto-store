@@ -85,11 +85,13 @@ if missing_env:
 # --- no upstream branding in any tracked file ---
 tracked = subprocess.check_output(["git", "ls-files"]).decode().split()
 # Assembled from split string literals on purpose: this guard file must not itself
-# contain the forbidden substrings, or a naive branding grep (including the
-# repository's own pre-push hook) would flag the guard. The alternatives match the
-# upstream project's name and its tag and module-path variants.
+# contain the forbidden substrings, not even the bare brand prefix (the hardened
+# identity guard matches it word-bounded), or a naive branding grep would flag the
+# guard. The prefix is split "v" "d" so this source carries no contiguous occurrence
+# of it; at runtime the alternatives match the upstream project's name and its tag and
+# module-path variants.
 brand = re.compile("|".join([
-    "vd" "171", "vd" "backup", "vd" "[-_]backup", "telegram-" "vd" "b",
+    "v" "d" "171", "v" "d" "backup", "v" "d" "[-_]backup", "telegram-" "v" "d" "b",
 ]), re.I)
 for f in tracked:
     if f in ("go.sum",) or f.startswith("scripts/check-sync"):
