@@ -88,12 +88,15 @@ Setiap perintah mencetak satu objek JSON ke stdout (`"ok": true | false`).
 | `check-auth` (alias `status`) | Laporkan status autentikasi |
 | `init-storage [--title <title>] [--channel-id <id>]` | Buat atau gunakan kembali kanal penyimpanan privat |
 | `upload --dir <path> [flags]` | Mengunggah berkas dalam direktori sebagai potongan |
+| `upload --stdin --name <name>` | Mengunggah aliran yang dibaca dari stdin sebagai satu objek |
 | `download --ref <id> --out <path> [flags]` | Unduh objek tersimpan (disusun ulang dan terverifikasi integritasnya) |
+| `download --ref <id> --stdout` | Menulis objek tersimpan ke stdout (muatan ke stdout, galat ke stderr) |
 | `verify --ref <id>` | Periksa ulang sha256 objek tersimpan tanpa mengunduhnya |
 | `delete --ref <id>[,<id>...]` | Hapus satu atau beberapa item tersimpan (termasuk bagian-bagian objek yang terbagi) |
 | `list-remote` (alias `list-backups`) | Tampilkan daftar item tersimpan |
 | `meta --ref <id>` | Tampilkan metadata tersimpan satu item tanpa mengunduh |
 | `usage` | Laporkan berapa banyak objek dan byte yang tersimpan |
+| `version` (aliases `--version`, `-v`) | Mencetak versi dan commit build |
 | `logout` | Lepaskan sesi lokal |
 
 ## Konfigurasi (lingkungan)
@@ -109,6 +112,7 @@ Setiap perintah mencetak satu objek JSON ke stdout (`"ok": true | false`).
 | `MTPROTO_STORE_THREADS` | `4` | Thread transfer paralel |
 | `MTPROTO_STORE_PART_KB` | `512` | Ukuran bagian transfer, dalam KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (tidak ada) | Frasa sandi [age](https://age-encryption.org) opsional (simetris: mengenkripsi dan mendekripsi) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (tidak ada) | Membaca frasa sandi age dari berkas alih-alih lingkungan |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (tidak ada) | Kunci publik age X25519 untuk mengenkripsi (asimetris) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (tidak ada) | Kunci rahasia age X25519, atau jalur ke salah satunya, untuk mendekripsi |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Batas waktu per operasi, dalam detik |

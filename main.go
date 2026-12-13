@@ -38,10 +38,12 @@ import (
 	"strings"
 	"time"
 
+	"filippo.io/age"
 	"github.com/gotd/td/session"
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/telegram/auth"
 	"github.com/gotd/td/telegram/downloader"
+	"github.com/gotd/td/telegram/query/dialogs"
 	"github.com/gotd/td/telegram/uploader"
 	"github.com/gotd/td/tg"
 )
@@ -53,6 +55,13 @@ import (
 const (
 	defaultAppID   = 2040
 	defaultAppHash = "b18441a1ff607e10a989891a5462e627"
+)
+
+// version and commit are stamped at build time via -ldflags "-X main.version=... -X
+// main.commit=...". They stay at these defaults for a plain `go build`.
+var (
+	version = "dev"
+	commit  = "none"
 )
 
 func appCreds() (int, string) {
@@ -146,7 +155,16 @@ func normalizePhone(p string) string {
 	return res
 }
 
+// stdoutClaimed guards the "exactly one JSON object on stdout" contract: the first
+// printJSON wins and any later call is a no-op, so a result can never be followed by
+// a second object (e.g. a teardown error after a success was already reported).
+var stdoutClaimed bool
+
 func printJSON(v any) {
+	if stdoutClaimed {
+		return
+	}
+	stdoutClaimed = true
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(v)
@@ -166,6 +184,17 @@ func printError(code, msg string) {
 	})
 }
 
+// printErrStderr reports an error on stderr (not stdout) and sets exitFailed, for the
+// streaming modes whose stdout IS the payload: a JSON object on stdout would corrupt
+// the stream, so the error goes to stderr and the non-zero exit tells the consumer to
+// discard whatever bytes it read.
+func printErrStderr(code, msg string) {
+	exitFailed = true
+	enc := json.NewEncoder(os.Stderr)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(map[string]any{"ok": false, "code": code, "message": msg})
+}
+
 // cmdErr tags an error with the JSON error code to emit for it. An error that
 // bubbles out of client.Run WITHOUT this tag is a connect/transport failure and is
 // reported as ERR_CLIENT; a tagged error carries its command-specific code instead.
@@ -181,7 +210,13 @@ func fail(code string, err error) error { return &cmdErr{code: code, err: err} }
 
 // emitRunError prints the JSON error for an error returned by client.Run: the tagged
 // command code when present, otherwise ERR_CLIENT (the connection could not be made).
+// If a result was already printed inside the callback, the operation completed and a
+// teardown error (such as the session being de-authorized after a successful upload)
+// is not reported again: the contract is exactly one JSON object on stdout.
 func emitRunError(err error) {
+	if stdoutClaimed {
+		return
+	}
 	var ce *cmdErr
 	if errors.As(err, &ce) {
 		printError(ce.code, ce.err.Error())
@@ -237,25 +272,32 @@ func createClient() (*telegram.Client, error) {
 	return telegram.NewClient(id, hash, opts), nil
 }
 
-func findStorageChannel(ctx context.Context, api *tg.Client) (*tg.Channel, error) {
-	dialogs, err := api.MessagesGetDialogs(ctx, &tg.MessagesGetDialogsRequest{
-		OffsetPeer: &tg.InputPeerEmpty{},
-		Limit:      100,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	if mod, ok := dialogs.AsModified(); ok {
-		for _, chat := range mod.GetChats() {
-			if ch, ok := chat.(*tg.Channel); ok {
-				if isStoreChannel(ch.Title) {
-					return ch, nil
-				}
-			}
+// findChannelInDialogs walks every dialog, paginating the whole list so nothing is
+// capped at a single page, and returns the first channel for which match reports
+// true (nil, nil if none matched).
+func findChannelInDialogs(ctx context.Context, api *tg.Client, match func(*tg.Channel) bool) (*tg.Channel, error) {
+	iter := dialogs.NewQueryBuilder(api).GetDialogs().BatchSize(100).Iter()
+	for iter.Next(ctx) {
+		e := iter.Value()
+		ipc, ok := e.Peer.(*tg.InputPeerChannel)
+		if !ok {
+			continue
+		}
+		ch, ok := e.Entities.Channel(ipc.ChannelID)
+		if !ok {
+			continue
+		}
+		if match(ch) {
+			return ch, nil
 		}
 	}
-	return nil, nil
+	return nil, iter.Err()
+}
+
+func findStorageChannel(ctx context.Context, api *tg.Client) (*tg.Channel, error) {
+	return findChannelInDialogs(ctx, api, func(ch *tg.Channel) bool {
+		return isStoreChannel(ch.Title)
+	})
 }
 
 func saveDestConfig(ch *tg.Channel, user *tg.User) error {
@@ -327,14 +369,6 @@ func parseChannelInputPeer(dest *TelegramDest, destID string, ctx context.Contex
 		}, nil
 	}
 
-	dialogs, err := api.MessagesGetDialogs(ctx, &tg.MessagesGetDialogsRequest{
-		OffsetPeer: &tg.InputPeerEmpty{},
-		Limit:      100,
-	})
-	if err != nil {
-		return nil, err
-	}
-
 	var targetID int64
 	cleanID := strings.TrimPrefix(destID, "-100")
 	cleanID = strings.TrimPrefix(cleanID, "-")
@@ -342,33 +376,45 @@ func parseChannelInputPeer(dest *TelegramDest, destID string, ctx context.Contex
 		targetID = id
 	}
 
-	if mod, ok := dialogs.AsModified(); ok {
-		var matched *tg.Channel
-		for _, chat := range mod.GetChats() {
-			if ch, ok := chat.(*tg.Channel); ok {
-				if targetID != 0 && ch.ID == targetID {
-					matched = ch
-					break
-				}
-				if isStoreChannel(ch.Title) && matched == nil {
-					matched = ch
-				}
-			}
+	// Discovery fallback: paginate the whole dialog list (no 100-dialog cap),
+	// preferring an exact id match (--dest), else the first channel whose title
+	// carries the store tag.
+	iter := dialogs.NewQueryBuilder(api).GetDialogs().BatchSize(100).Iter()
+	var matched *tg.Channel
+	for iter.Next(ctx) {
+		e := iter.Value()
+		ipc, ok := e.Peer.(*tg.InputPeerChannel)
+		if !ok {
+			continue
 		}
+		ch, ok := e.Entities.Channel(ipc.ChannelID)
+		if !ok {
+			continue
+		}
+		if targetID != 0 && ch.ID == targetID {
+			matched = ch
+			break
+		}
+		if isStoreChannel(ch.Title) && matched == nil {
+			matched = ch
+		}
+	}
+	if err := iter.Err(); err != nil {
+		return nil, err
+	}
 
-		if matched != nil {
-			// Preserve any user fields already saved: rebuilding the dest with a nil
-			// user would wipe UserID/UserName/UserPhone on every fallback save.
-			var u *tg.User
-			if prev, _ := loadDestConfig(); prev != nil && prev.UserID != 0 {
-				u = &tg.User{ID: prev.UserID, FirstName: prev.UserName, Phone: prev.UserPhone}
-			}
-			_ = saveDestConfig(matched, u)
-			return &tg.InputPeerChannel{
-				ChannelID:  matched.ID,
-				AccessHash: matched.AccessHash,
-			}, nil
+	if matched != nil {
+		// Preserve any user fields already saved: rebuilding the dest with a nil
+		// user would wipe UserID/UserName/UserPhone on every fallback save.
+		var u *tg.User
+		if prev, _ := loadDestConfig(); prev != nil && prev.UserID != 0 {
+			u = &tg.User{ID: prev.UserID, FirstName: prev.UserName, Phone: prev.UserPhone}
 		}
+		_ = saveDestConfig(matched, u)
+		return &tg.InputPeerChannel{
+			ChannelID:  matched.ID,
+			AccessHash: matched.AccessHash,
+		}, nil
 	}
 
 	return nil, errors.New("storage channel not found")
@@ -613,6 +659,9 @@ func cmdSignIn(phone, code, password string) {
 		if err != nil {
 			if errors.Is(err, auth.ErrPasswordAuthNeeded) {
 				if password == "" {
+					// ok:false, so exit non-zero like every other failure; the host
+					// re-runs sign-in with --password after reading this code.
+					exitFailed = true
 					printJSON(map[string]any{
 						"ok":      false,
 						"code":    "2FA_REQUIRED",
@@ -761,21 +810,8 @@ func resolveChannelByID(ctx context.Context, api *tg.Client, idStr string) *tg.C
 	if err != nil || want <= 0 {
 		return nil
 	}
-	dialogs, err := api.MessagesGetDialogs(ctx, &tg.MessagesGetDialogsRequest{
-		OffsetPeer: &tg.InputPeerEmpty{},
-		Limit:      100,
-	})
-	if err != nil {
-		return nil
-	}
-	if mod, ok := dialogs.AsModified(); ok {
-		for _, chat := range mod.GetChats() {
-			if ch, ok := chat.(*tg.Channel); ok && ch.ID == want {
-				return ch
-			}
-		}
-	}
-	return nil
+	ch, _ := findChannelInDialogs(ctx, api, func(c *tg.Channel) bool { return c.ID == want })
+	return ch
 }
 
 func cmdInitStorage(customTitle, channelIDArg string) {
@@ -907,6 +943,10 @@ func cmdUpload(destID, dir, opid string) {
 		printError("ERR_INVALID_ARGS", "--dir <path> is required")
 		return
 	}
+	if err := validateTransferConfig(); err != nil {
+		printError("ERR_INVALID_ARGS", err.Error())
+		return
+	}
 	dest, _ := loadDestConfig()
 
 	entries, err := os.ReadDir(dir)
@@ -933,7 +973,7 @@ func cmdUpload(destID, dir, opid string) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), cfgOpTimeout())
 	defer cancel()
 
 	err = client.Run(ctx, func(ctx context.Context) error {
@@ -950,43 +990,54 @@ func cmdUpload(destID, dir, opid string) {
 
 		u := uploader.NewUploader(api).WithPartSize(cfgPartSize()).WithThreads(cfgThreads())
 		uploaded := []map[string]any{}
-
+		label := uploadLabel()
 		totalFiles := len(files)
-		for idx, filePath := range files {
+
+		// uploadOne stores a single file and returns its result entry (nil entry =
+		// the path vanished or is a directory, silently skipped). Its encryption temp,
+		// when any, is removed as soon as this file is done via the scoped defer, so a
+		// batch never holds more than one ciphertext on disk at a time.
+		uploadOne := func(idx int, filePath string) (map[string]any, error) {
 			stat, err := os.Stat(filePath)
 			if err != nil || stat.IsDir() {
-				continue
+				return nil, nil
 			}
 			fileName := filepath.Base(filePath)
-			label := uploadLabel()
 
-			// Opt-in encryption: store the ciphertext and record the plaintext
-			// identity in meta so a decrypting download can verify the original.
+			// Opt-in encryption: store the ciphertext and record the plaintext size in
+			// meta (so a decrypting download reports the logical size). No plaintext
+			// digest is stored: age authenticates the ciphertext, and a cleartext
+			// plaintext hash in the caption would be a known-plaintext confirmation
+			// oracle against the encryption.
 			srcPath := filePath
-			logicalSize := stat.Size()
 			var extra map[string]any
 			if ageEncryptEnabled() {
-				encPath, plainSHA, plainSize, encErr := encryptFileToTemp(filePath)
+				encPath, plainSize, encErr := encryptFileToTemp(filePath)
 				if encErr != nil {
-					return fail("ERR_ENCRYPT", encErr)
+					return nil, fail("ERR_ENCRYPT", encErr)
 				}
 				defer os.Remove(encPath)
 				srcPath = encPath
-				logicalSize = plainSize
 				extra = map[string]any{
-					"encrypted":    true,
-					"orig_name":    fileName,
-					"plain_sha256": plainSHA,
-					"plain_size":   plainSize,
+					"encrypted":  true,
+					"orig_name":  fileName,
+					"plain_size": plainSize,
 				}
 			}
 
 			storedStat, err := os.Stat(srcPath)
 			if err != nil {
-				return fail("ERR_UPLOAD", err)
+				return nil, fail("ERR_UPLOAD", err)
 			}
 			storedSize := storedStat.Size()
-			checksum, _ := computeSHA256(srcPath)
+			// The whole-object sha256 is the integrity anchor: an empty value would
+			// make a split object impossible to download (the manifest check compares
+			// against ""), so a hashing failure fails the upload instead of storing an
+			// unverifiable object.
+			checksum, shaErr := computeSHA256(srcPath)
+			if shaErr != nil {
+				return nil, fail("ERR_UPLOAD", fmt.Errorf("hash %s failed: %w", fileName, shaErr))
+			}
 
 			pct := int((float64(idx) / float64(totalFiles)) * 95)
 			if pct < 5 {
@@ -994,9 +1045,12 @@ func cmdUpload(destID, dir, opid string) {
 			}
 			updateProgress(opid, fmt.Sprintf("telegram: %s", fileName), fileName, pct)
 
+			// "size" is the stored (ciphertext, when encrypted) byte count, consistent
+			// with list-remote and download; "plain_size" in meta carries the logical
+			// size for an encrypted object.
 			entry := map[string]any{
 				"name":      fileName,
-				"size":      logicalSize,
+				"size":      storedSize,
 				"sha256":    checksum,
 				"encrypted": extra != nil,
 			}
@@ -1006,21 +1060,20 @@ func cmdUpload(destID, dir, opid string) {
 			if needsSplit(storedSize) {
 				manifestID, partCount, err := uploadLargeFile(ctx, api, u, peer, srcPath, fileName, checksum, storedSize, label, opid, extra)
 				if err != nil {
-					return fail("ERR_UPLOAD", err)
+					return nil, fail("ERR_UPLOAD", err)
 				}
 				entry["message_id"] = manifestID
 				entry["parts"] = partCount
-				uploaded = append(uploaded, entry)
-				continue
+				return entry, nil
 			}
 
 			uploadFile, err := u.FromPath(ctx, srcPath)
 			if err != nil {
-				return fail("ERR_UPLOAD", fmt.Errorf("upload %s failed: %w", fileName, err))
+				return nil, fail("ERR_UPLOAD", fmt.Errorf("upload %s failed: %w", fileName, err))
 			}
 
 			metaMap := map[string]any{
-				"app":       fileName,
+				"name":      fileName,
 				"size":      storedSize,
 				"sha256":    checksum,
 				"opid":      opid,
@@ -1035,11 +1088,34 @@ func cmdUpload(destID, dir, opid string) {
 
 			msgID, err := sendDoc(ctx, api, peer, uploadFile, fileName, metaMap)
 			if err != nil {
-				return fail("ERR_UPLOAD", fmt.Errorf("send media %s failed: %w", fileName, err))
+				return nil, fail("ERR_UPLOAD", fmt.Errorf("send media %s failed: %w", fileName, err))
 			}
-
 			entry["message_id"] = msgID
-			uploaded = append(uploaded, entry)
+			return entry, nil
+		}
+
+		for idx, filePath := range files {
+			entry, upErr := uploadOne(idx, filePath)
+			if upErr != nil {
+				// Report what already landed so the host can reconcile the partial
+				// batch (the objects are live in the channel), then stop.
+				exitFailed = true
+				code := "ERR_UPLOAD"
+				var ce *cmdErr
+				if errors.As(upErr, &ce) {
+					code = ce.code
+				}
+				printJSON(map[string]any{
+					"ok":       false,
+					"code":     code,
+					"message":  upErr.Error(),
+					"uploaded": uploaded,
+				})
+				return nil
+			}
+			if entry != nil {
+				uploaded = append(uploaded, entry)
+			}
 		}
 
 		updateProgress(opid, "telegram: upload complete", "", 100)
@@ -1047,6 +1123,91 @@ func cmdUpload(destID, dir, opid string) {
 		printJSON(map[string]any{
 			"ok":       true,
 			"uploaded": uploaded,
+		})
+		return nil
+	})
+	if err != nil {
+		emitRunError(err)
+	}
+}
+
+// cmdUploadStream stores whatever arrives on stdin as a single object (a manifest
+// plus part documents, the same shape as a split file), so a producer can pipe an
+// arbitrarily large stream straight in without staging the whole thing on disk. The
+// result carries the manifest message id at the top level.
+func cmdUploadStream(destID, name, opid string) {
+	if strings.TrimSpace(name) == "" {
+		printError("ERR_INVALID_ARGS", "--name <name> is required with --stdin")
+		return
+	}
+	if err := validateTransferConfig(); err != nil {
+		printError("ERR_INVALID_ARGS", err.Error())
+		return
+	}
+	dest, _ := loadDestConfig()
+	client, err := createClient()
+	if err != nil {
+		printError("ERR_CLIENT", err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), cfgOpTimeout())
+	defer cancel()
+	err = client.Run(ctx, func(ctx context.Context) error {
+		api := client.API()
+		status, err := client.Auth().Status(ctx)
+		if err != nil || status == nil || !status.Authorized {
+			printError("ERR_NOT_AUTH", "Not authenticated with Telegram")
+			return nil
+		}
+		peer, err := parseChannelInputPeer(dest, destID, ctx, api)
+		if err != nil {
+			return fail("ERR_UPLOAD", err)
+		}
+		u := uploader.NewUploader(api).WithPartSize(cfgPartSize()).WithThreads(cfgThreads())
+
+		// Opt-in encryption: pipe stdin through age into the chunker. The whole-object
+		// sha and the stored size are over the ciphertext; the plaintext size (read
+		// through the counter) is recorded in meta.
+		var src io.Reader = os.Stdin
+		encrypted := false
+		plainSize := func() int64 { return 0 }
+		if ageEncryptEnabled() {
+			recs, rErr := ageRecipients()
+			if rErr != nil {
+				return fail("ERR_ENCRYPT", rErr)
+			}
+			cr := &countingReader{r: os.Stdin}
+			pr, pw := io.Pipe()
+			go func() {
+				w, wErr := age.Encrypt(pw, recs...)
+				if wErr != nil {
+					_ = pw.CloseWithError(wErr)
+					return
+				}
+				if _, cErr := io.Copy(w, cr); cErr != nil {
+					_ = w.Close()
+					_ = pw.CloseWithError(cErr)
+					return
+				}
+				_ = pw.CloseWithError(w.Close())
+			}()
+			src = pr
+			encrypted = true
+			plainSize = func() int64 { return cr.n }
+		}
+
+		manifestID, parts, size, upErr := uploadStream(ctx, api, u, peer, src, name, uploadLabel(), opid, encrypted, plainSize)
+		if upErr != nil {
+			return fail("ERR_UPLOAD", upErr)
+		}
+		updateProgress(opid, "telegram: upload complete", "", 100)
+		printJSON(map[string]any{
+			"ok":         true,
+			"message_id": manifestID,
+			"name":       name,
+			"size":       size,
+			"parts":      parts,
+			"encrypted":  encrypted,
 		})
 		return nil
 	})
@@ -1127,6 +1288,10 @@ func cmdDownload(destID, ref, outPath, opid string) {
 		printError("ERR_INVALID_REF", "Reference must be a positive message ID")
 		return
 	}
+	if err := validateTransferConfig(); err != nil {
+		printError("ERR_INVALID_ARGS", err.Error())
+		return
+	}
 
 	client, err := createClient()
 	if err != nil {
@@ -1134,7 +1299,7 @@ func cmdDownload(destID, ref, outPath, opid string) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), cfgOpTimeout())
 	defer cancel()
 
 	err = client.Run(ctx, func(ctx context.Context) error {
@@ -1174,17 +1339,13 @@ func cmdDownload(destID, ref, outPath, opid string) {
 				return fail("ERR_DOWNLOAD", err)
 			}
 			if encrypted {
+				// age authenticates the ciphertext: a wrong key or any tampering fails
+				// decryptFile, so no separate plaintext digest check is needed.
 				if err := decryptFile(target, outPath); err != nil {
 					_ = os.Remove(target)
 					return fail("ERR_DECRYPT", err)
 				}
 				_ = os.Remove(target)
-				if ps := plainSHAOf(meta); ps != "" {
-					if got, _ := computeSHA256(outPath); got != ps {
-						_ = os.Remove(outPath)
-						return fail("ERR_VERIFY", errors.New("plaintext sha256 mismatch after decrypt"))
-					}
-				}
 			}
 			printJSON(map[string]any{
 				"ok":        true,
@@ -1198,13 +1359,19 @@ func cmdDownload(destID, ref, outPath, opid string) {
 			return nil
 		}
 
-		if err := os.MkdirAll(filepath.Dir(outPath), 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(outPath), 0700); err != nil {
 			return fail("ERR_DOWNLOAD", err)
 		}
-		// Download to a temp file, verify, then rename: a failed or partial transfer
-		// never leaves a corrupt file at outPath, and the stored sha256 (when present)
-		// is checked before the file is published.
-		tmp := outPath + ".mtps-part"
+		// Download to a unique 0600 temp, verify, then rename: a failed or partial
+		// transfer never leaves a corrupt file at outPath, the stored sha256 (when
+		// present) is checked before the file is published, and the predictable-name
+		// symlink-clobber that os.Create/ToPath would allow is avoided.
+		tf, err := os.CreateTemp(filepath.Dir(outPath), "part-*.mtps")
+		if err != nil {
+			return fail("ERR_DOWNLOAD", err)
+		}
+		tmp := tf.Name()
+		_ = tf.Close()
 		loc := &tg.InputDocumentFileLocation{
 			ID:            doc.ID,
 			AccessHash:    doc.AccessHash,
@@ -1230,8 +1397,9 @@ func cmdDownload(destID, ref, outPath, opid string) {
 			}
 			verified = true
 		}
-		// Encrypted object: decrypt the verified ciphertext onto outPath and verify
-		// the plaintext sha; otherwise publish the file directly.
+		// Encrypted object: decrypt the verified ciphertext onto outPath; otherwise
+		// publish the file directly. age authenticates the ciphertext, so a wrong key
+		// or any tampering fails decryptFile (no separate plaintext digest needed).
 		if isEncryptedMeta(meta) {
 			if !ageDecryptAvailable() {
 				_ = os.Remove(tmp)
@@ -1242,12 +1410,6 @@ func cmdDownload(destID, ref, outPath, opid string) {
 				return fail("ERR_DECRYPT", err)
 			}
 			_ = os.Remove(tmp)
-			if ps := plainSHAOf(meta); ps != "" {
-				if got, _ := computeSHA256(outPath); got != ps {
-					_ = os.Remove(outPath)
-					return fail("ERR_VERIFY", errors.New("plaintext sha256 mismatch after decrypt"))
-				}
-			}
 			printJSON(map[string]any{
 				"ok":        true,
 				"file":      outPath,
@@ -1278,6 +1440,130 @@ func cmdDownload(destID, ref, outPath, opid string) {
 	}
 }
 
+// cmdDownloadStream writes a stored object straight to stdout (reassembling and
+// decrypting on the fly, no temp file), so a consumer can pipe it into tar/extract
+// without staging it on disk. stdout carries the payload, so diagnostics go to
+// stderr and a non-zero exit means "discard what you read". Bytes may already have
+// been written when a late integrity check fails; the consumer's contract covers it.
+func cmdDownloadStream(destID, ref, opid string) {
+	dest, _ := loadDestConfig()
+	targetMsgID, err := strconv.Atoi(ref)
+	if err != nil || targetMsgID <= 0 {
+		printErrStderr("ERR_INVALID_REF", "Reference must be a positive message ID")
+		return
+	}
+	if err := validateTransferConfig(); err != nil {
+		printErrStderr("ERR_INVALID_ARGS", err.Error())
+		return
+	}
+	client, err := createClient()
+	if err != nil {
+		printErrStderr("ERR_CLIENT", err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), cfgOpTimeout())
+	defer cancel()
+	err = client.Run(ctx, func(ctx context.Context) error {
+		api := client.API()
+		status, err := client.Auth().Status(ctx)
+		if err != nil || status == nil || !status.Authorized {
+			return fail("ERR_NOT_AUTH", errors.New("not authenticated with Telegram"))
+		}
+		peer, err := parseChannelInputPeer(dest, destID, ctx, api)
+		if err != nil {
+			return fail("ERR_DOWNLOAD", err)
+		}
+		doc, meta, err := getDocByRef(ctx, api, peer, targetMsgID)
+		if err != nil {
+			return fail("ERR_DOWNLOAD", err)
+		}
+		encrypted := isEncryptedMeta(meta)
+		if encrypted && !ageDecryptAvailable() {
+			return fail("ERR_DECRYPT", errors.New("object is encrypted; set MTPROTO_STORE_AGE_PASSPHRASE or MTPROTO_STORE_AGE_IDENTITY"))
+		}
+
+		// writePayload runs produce, which writes the stored (ciphertext, when
+		// encrypted) bytes to the writer it is given; for an encrypted object it is
+		// piped through age into stdout, otherwise it writes stdout directly. The
+		// producer's own error (verify/download) is preferred over the decrypt-side
+		// error so the right code reaches stderr.
+		writePayload := func(produce func(w io.Writer) error) error {
+			if !encrypted {
+				return produce(os.Stdout)
+			}
+			ids, idErr := ageIdentities()
+			if idErr != nil {
+				return fail("ERR_DECRYPT", idErr)
+			}
+			pr, pw := io.Pipe()
+			var produceErr error
+			done := make(chan struct{})
+			go func() {
+				produceErr = produce(pw)
+				_ = pw.CloseWithError(produceErr)
+				close(done)
+			}()
+			r, dErr := age.Decrypt(pr, ids...)
+			if dErr != nil {
+				_ = pr.CloseWithError(dErr)
+				<-done
+				if produceErr != nil {
+					return produceErr
+				}
+				return fail("ERR_DECRYPT", dErr)
+			}
+			_, cErr := io.Copy(os.Stdout, r)
+			<-done
+			if produceErr != nil {
+				return produceErr
+			}
+			if cErr != nil {
+				return fail("ERR_DECRYPT", cErr)
+			}
+			return nil
+		}
+
+		if isManifestMeta(meta) {
+			m, mErr := manifestFromDoc(ctx, api, doc)
+			if mErr != nil {
+				return fail("ERR_DOWNLOAD", mErr)
+			}
+			return writePayload(func(w io.Writer) error {
+				if sErr := streamManifest(ctx, api, peer, m, w); sErr != nil {
+					if errors.Is(sErr, errSHAMismatch) {
+						return fail("ERR_VERIFY", sErr)
+					}
+					return fail("ERR_DOWNLOAD", sErr)
+				}
+				return nil
+			})
+		}
+
+		// Single-file ref: stream the document out, verifying the stored sha256 as it
+		// passes (over the ciphertext for an encrypted object).
+		want := expectedSHA(meta)
+		loc := &tg.InputDocumentFileLocation{ID: doc.ID, AccessHash: doc.AccessHash, FileReference: doc.FileReference}
+		return writePayload(func(w io.Writer) error {
+			h := sha256.New()
+			if _, sErr := downloader.NewDownloader().WithPartSize(cfgPartSize()).Download(api, loc).Stream(ctx, io.MultiWriter(w, h)); sErr != nil {
+				return fail("ERR_DOWNLOAD", sErr)
+			}
+			if want != "" && hex.EncodeToString(h.Sum(nil)) != want {
+				return fail("ERR_VERIFY", errors.New("sha256 mismatch"))
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		var ce *cmdErr
+		if errors.As(err, &ce) {
+			printErrStderr(ce.code, ce.err.Error())
+		} else {
+			printErrStderr("ERR_CLIENT", err.Error())
+		}
+	}
+}
+
 // cmdVerify streams a stored document straight into a hasher and compares the
 // result with the sha256 recorded in its caption, without writing the (possibly
 // huge) file to disk. Detects corruption or tampering of a stored object.
@@ -1286,6 +1572,10 @@ func cmdVerify(destID, ref string) {
 	msgID, err := strconv.Atoi(ref)
 	if err != nil || msgID <= 0 {
 		printError("ERR_INVALID_REF", "Reference must be a positive message ID")
+		return
+	}
+	if err := validateTransferConfig(); err != nil {
+		printError("ERR_INVALID_ARGS", err.Error())
 		return
 	}
 	client, err := createClient()
@@ -1316,13 +1606,14 @@ func cmdVerify(destID, ref string) {
 			if err != nil {
 				return fail("ERR_VERIFY", err)
 			}
-			okv, err := verifyManifest(ctx, api, peer, m)
+			okv, computed, err := verifyManifest(ctx, api, peer, m)
 			if err != nil {
 				return fail("ERR_VERIFY", err)
 			}
 			printJSON(map[string]any{
 				"ok":       true,
 				"verified": okv,
+				"sha256":   computed,
 				"expected": m.SHA256,
 				"size":     m.Size,
 				"parts":    m.PartCount,
@@ -1520,11 +1811,13 @@ func cmdLogout() {
 	})
 }
 
-func parseUploadArgs(args []string) (dest, dir, opid, unknown string) {
+func parseUploadArgs(args []string) (dest, dir, opid, name string, stdin bool, unknown string) {
 	dest = "telegram"
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		if a == "--dest" || a == "-dest" {
+		if a == "--stdin" || a == "-stdin" {
+			stdin = true
+		} else if a == "--dest" || a == "-dest" {
 			if i+1 < len(args) {
 				dest = args[i+1]
 				i++
@@ -1538,6 +1831,13 @@ func parseUploadArgs(args []string) (dest, dir, opid, unknown string) {
 			}
 		} else if strings.HasPrefix(a, "--dir=") || strings.HasPrefix(a, "-dir=") {
 			dir = strings.SplitN(a, "=", 2)[1]
+		} else if a == "--name" || a == "-name" {
+			if i+1 < len(args) {
+				name = args[i+1]
+				i++
+			}
+		} else if strings.HasPrefix(a, "--name=") || strings.HasPrefix(a, "-name=") {
+			name = strings.SplitN(a, "=", 2)[1]
 		} else if a == "--opid" || a == "-opid" {
 			if i+1 < len(args) {
 				opid = args[i+1]
@@ -1562,11 +1862,13 @@ func parseUploadArgs(args []string) (dest, dir, opid, unknown string) {
 	return
 }
 
-func parseDownloadArgs(args []string) (dest, ref, out, opid, unknown string) {
+func parseDownloadArgs(args []string) (dest, ref, out, opid string, stdout bool, unknown string) {
 	dest = "telegram"
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		if a == "--dest" || a == "-dest" {
+		if a == "--stdout" || a == "-stdout" {
+			stdout = true
+		} else if a == "--dest" || a == "-dest" {
 			if i+1 < len(args) {
 				dest = args[i+1]
 				i++
@@ -1769,12 +2071,17 @@ func main() {
 
 func run() {
 	if len(os.Args) < 2 {
-		printError("ERR_NO_COMMAND", "Subcommand required (send-code, sign-in, check-auth, init-storage, bot-login, upload, download, delete, list-remote, logout)")
+		printError("ERR_NO_COMMAND", "Subcommand required (send-code, sign-in, bot-login, check-auth, init-storage, upload, download, verify, meta, list-remote, usage, delete, logout)")
 		os.Exit(1)
 	}
 
 	verb := os.Args[1]
 	args := os.Args[2:]
+
+	// Accept the conventional flag spellings of the version query as the `version` verb.
+	if verb == "--version" || verb == "-version" || verb == "-v" {
+		verb = "version"
+	}
 
 	switch verb {
 	case "send-code":
@@ -1814,12 +2121,20 @@ func run() {
 		cmdInitStorage(*title, *channelID)
 
 	case "upload":
-		dest, dir, opid, bad := parseUploadArgs(args)
+		dest, dir, opid, name, stdin, bad := parseUploadArgs(args)
 		if bad != "" {
 			printError("ERR_INVALID_ARGS", "unknown flag: "+bad)
 			return
 		}
-		cmdUpload(dest, dir, opid)
+		if stdin {
+			if dir != "" {
+				printError("ERR_INVALID_ARGS", "--stdin and --dir are mutually exclusive")
+				return
+			}
+			cmdUploadStream(dest, name, opid)
+		} else {
+			cmdUpload(dest, dir, opid)
+		}
 
 	case "list-remote", "list-backups":
 		dest, bad := parseListRemoteArgs(args)
@@ -1830,12 +2145,20 @@ func run() {
 		cmdListBackups(dest)
 
 	case "download":
-		dest, ref, out, opid, bad := parseDownloadArgs(args)
+		dest, ref, out, opid, stdout, bad := parseDownloadArgs(args)
 		if bad != "" {
 			printError("ERR_INVALID_ARGS", "unknown flag: "+bad)
 			return
 		}
-		cmdDownload(dest, ref, out, opid)
+		if stdout {
+			if out != "" {
+				printErrStderr("ERR_INVALID_ARGS", "--stdout and --out are mutually exclusive")
+				return
+			}
+			cmdDownloadStream(dest, ref, opid)
+		} else {
+			cmdDownload(dest, ref, out, opid)
+		}
 
 	case "verify":
 		dest, ref, bad := parseVerifyArgs(args)
@@ -1885,6 +2208,13 @@ func run() {
 
 	case "logout":
 		cmdLogout()
+
+	case "version":
+		printJSON(map[string]any{
+			"ok":      true,
+			"version": version,
+			"commit":  commit,
+		})
 
 	default:
 		printError("ERR_UNKNOWN_VERB", fmt.Sprintf("Unknown subcommand '%s'", verb))

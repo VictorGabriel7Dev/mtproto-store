@@ -88,12 +88,15 @@ Varje kommando skriver ut ett enda JSON-objekt till stdout (`"ok": true | false`
 | `check-auth` (alias `status`) | Rapportera autentiseringstillstånd |
 | `init-storage [--title <title>] [--channel-id <id>]` | Skapa eller återanvänd den privata lagringskanalen |
 | `upload --dir <path> [flags]` | Laddar upp filerna i en katalog i delar |
+| `upload --stdin --name <name>` | Laddar upp en ström läst från stdin som ett enda objekt |
 | `download --ref <id> --out <path> [flags]` | Ladda ner ett lagrat objekt (sätts ihop igen och integritetsverifieras) |
+| `download --ref <id> --stdout` | Skriver ett lagrat objekt till stdout (nyttolast till stdout, fel till stderr) |
 | `verify --ref <id>` | Kontrollera ett lagrat objekts sha256 på nytt utan att ladda ner det |
 | `delete --ref <id>[,<id>...]` | Ta bort ett eller flera lagrade objekt (även delarna av ett uppdelat objekt) |
 | `list-remote` (alias `list-backups`) | Lista lagrade objekt |
 | `meta --ref <id>` | Visa ett objekts lagrade metadata utan att ladda ner |
 | `usage` | Rapportera hur många objekt och byte som lagras |
+| `version` (aliases `--version`, `-v`) | Skriver ut byggets version och commit |
 | `logout` | Släpp den lokala sessionen |
 
 ## Konfiguration (miljö)
@@ -109,6 +112,7 @@ Varje kommando skriver ut ett enda JSON-objekt till stdout (`"ok": true | false`
 | `MTPROTO_STORE_THREADS` | `4` | Parallella överföringstrådar |
 | `MTPROTO_STORE_PART_KB` | `512` | Överföringens delstorlek, i KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (ingen) | Valfri [age](https://age-encryption.org)-lösenfras (symmetrisk: krypterar och dekrypterar) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (ingen) | Läser age-lösenfrasen från en fil i stället för miljön |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (ingen) | age X25519-publik(a) nyckel(nycklar) att kryptera till (asymmetriskt) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (ingen) | age X25519-hemlig nyckel, eller en sökväg till en, för att dekryptera |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Tidsgräns per operation, i sekunder |

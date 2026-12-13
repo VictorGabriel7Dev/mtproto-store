@@ -88,12 +88,15 @@ Jeder Befehl gibt ein einzelnes JSON-Objekt auf stdout aus (`"ok": true | false`
 | `check-auth` (Alias `status`) | Meldet den Authentifizierungsstatus |
 | `init-storage [--title <title>] [--channel-id <id>]` | Erstellt oder verwendet den privaten Speicherkanal |
 | `upload --dir <path> [flags]` | Lädt die Dateien eines Verzeichnisses als Chunks hoch |
+| `upload --stdin --name <name>` | Lädt einen von stdin gelesenen Datenstrom als ein einzelnes Objekt hoch |
 | `download --ref <id> --out <path> [flags]` | Lädt ein gespeichertes Objekt herunter (zusammengesetzt und integritätsgeprüft) |
+| `download --ref <id> --stdout` | Schreibt ein gespeichertes Objekt nach stdout (Payload nach stdout, Fehler nach stderr) |
 | `verify --ref <id>` | Prüft den sha256 eines gespeicherten Objekts erneut, ohne es herunterzuladen |
 | `delete --ref <id>[,<id>...]` | Löscht ein oder mehrere gespeicherte Elemente (auch die Teile eines aufgeteilten Objekts) |
 | `list-remote` (Alias `list-backups`) | Listet die gespeicherten Elemente auf |
 | `meta --ref <id>` | Zeigt die gespeicherten Metadaten eines Elements an, ohne es herunterzuladen |
 | `usage` | Meldet, wie viele Objekte und Bytes gespeichert sind |
+| `version` (aliases `--version`, `-v`) | Gibt Version und Commit des Builds aus |
 | `logout` | Verwirft die lokale Sitzung |
 
 ## Konfiguration (Umgebung)
@@ -109,6 +112,7 @@ Jeder Befehl gibt ein einzelnes JSON-Objekt auf stdout aus (`"ok": true | false`
 | `MTPROTO_STORE_THREADS` | `4` | Parallele Übertragungs-Threads |
 | `MTPROTO_STORE_PART_KB` | `512` | Größe des Übertragungsteils, in KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (keiner) | Optionale [age](https://age-encryption.org)-Passphrase (symmetrisch: verschlüsselt und entschlüsselt) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (keiner) | Liest die age-Passphrase aus einer Datei statt aus der Umgebung |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (keiner) | age-X25519-öffentliche-Schlüssel, zu denen verschlüsselt wird (asymmetrisch) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (keiner) | age-X25519-geheimer-Schlüssel, oder ein Pfad dazu, zum Entschlüsseln |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Timeout pro Vorgang, in Sekunden |

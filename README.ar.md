@@ -88,12 +88,15 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `check-auth` (الاسم البديل `status`) | الإبلاغ عن حالة المصادقة |
 | `init-storage [--title <title>] [--channel-id <id>]` | إنشاء قناة التخزين الخاصة أو إعادة استخدامها |
 | `upload --dir <path> [flags]` | يرفع ملفات مجلد على شكل أجزاء |
+| `upload --stdin --name <name>` | يرفع تدفقًا يُقرأ من stdin ككائن واحد |
 | `download --ref <id> --out <path> [flags]` | تنزيل كائن مخزَّن (يُعاد تجميعه ويُتحقَّق من سلامته) |
+| `download --ref <id> --stdout` | يكتب كائنًا مخزَّنًا إلى stdout (الحمولة إلى stdout، والأخطاء إلى stderr) |
 | `verify --ref <id>` | إعادة التحقق من sha256 لكائن مخزَّن دون تنزيله |
 | `delete --ref <id>[,<id>...]` | حذف عنصر أو أكثر من العناصر المخزَّنة (بما في ذلك أجزاء الكائن المقسَّم) |
 | `list-remote` (الاسم البديل `list-backups`) | سرد العناصر المخزَّنة |
 | `meta --ref <id>` | عرض البيانات الوصفية المخزَّنة لعنصر واحد دون تنزيله |
 | `usage` | الإبلاغ عن عدد الكائنات والبايتات المخزَّنة |
+| `version` (aliases `--version`, `-v`) | يطبع إصدار البناء ورقم الـ commit |
 | `logout` | إسقاط الجلسة المحلية |
 
 ## التهيئة (متغيرات البيئة)
@@ -109,6 +112,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `MTPROTO_STORE_THREADS` | `4` | عدد خيوط النقل المتوازية |
 | `MTPROTO_STORE_PART_KB` | `512` | حجم جزء النقل، بالكيلوبايت (KiB) |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (لا شيء) | عبارة مرور [age](https://age-encryption.org) اختيارية (تناظرية: تشفّر وتفكّ التشفير) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (لا شيء) | يقرأ عبارة مرور age من ملف بدلًا من البيئة |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (لا شيء) | مفتاح/مفاتيح age X25519 العامة للتشفير إليها (غير تناظري) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (لا شيء) | مفتاح age X25519 السري، أو مسار إليه، لفك التشفير |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | مهلة كل عملية، بالثواني |

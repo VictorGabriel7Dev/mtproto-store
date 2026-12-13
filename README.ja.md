@@ -88,12 +88,15 @@ MTProto スタック（`gotd/td` に、Telegram Desktop を模倣する TLS カ�
 | `check-auth`（エイリアス `status`） | 認証状態を報告する |
 | `init-storage [--title <title>] [--channel-id <id>]` | プライベートストレージチャンネルを作成または再利用する |
 | `upload --dir <path> [flags]` | ディレクトリ内のファイルをチャンクに分けてアップロード |
+| `upload --stdin --name <name>` | stdin から読み取ったストリームを単一のオブジェクトとしてアップロード |
 | `download --ref <id> --out <path> [flags]` | 保存済みのオブジェクトをダウンロードする（再結合され、整合性が検証されます） |
+| `download --ref <id> --stdout` | 保存済みのオブジェクトを stdout に書き出す（ペイロードは stdout、エラーは stderr） |
 | `verify --ref <id>` | 保存済みオブジェクトの sha256 を、ダウンロードせずに再確認する |
 | `delete --ref <id>[,<id>...]` | 保存された項目を1つ以上削除する（分割されたオブジェクトのパートも含む） |
 | `list-remote`（エイリアス `list-backups`） | 保存済みの項目を一覧表示する |
 | `meta --ref <id>` | ダウンロードせずに1つの項目の保存済みメタデータを表示する |
 | `usage` | 保存されているオブジェクト数とバイト数を報告する |
+| `version` (aliases `--version`, `-v`) | ビルドのバージョンとコミットを表示する |
 | `logout` | ローカルセッションを破棄する |
 
 ## 設定（環境変数）
@@ -109,6 +112,7 @@ MTProto スタック（`gotd/td` に、Telegram Desktop を模倣する TLS カ�
 | `MTPROTO_STORE_THREADS` | `4` | 並列転送スレッド数 |
 | `MTPROTO_STORE_PART_KB` | `512` | 転送パートのサイズ（KiB 単位） |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | （なし） | オプトインの [age](https://age-encryption.org) パスフレーズ（対称方式：暗号化と復号の両方） |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | （なし） | age のパスフレーズを環境変数ではなくファイルから読み取る |
 | `MTPROTO_STORE_AGE_RECIPIENT` | （なし） | 暗号化先の age X25519 公開鍵（非対称方式） |
 | `MTPROTO_STORE_AGE_IDENTITY` | （なし） | 復号用の age X25519 秘密鍵、またはそのパス |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | 操作ごとのタイムアウト（秒単位） |

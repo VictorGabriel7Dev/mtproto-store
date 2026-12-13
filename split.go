@@ -155,12 +155,27 @@ func sendDoc(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, inFile
 // uploadLargeFile stores a file above the size ceiling as part documents plus a
 // manifest document, and returns the manifest message id (the caller's handle)
 // and the number of parts.
-func uploadLargeFile(ctx context.Context, api *tg.Client, u *uploader.Uploader, peer tg.InputPeerClass, filePath, fileName, wholeSHA string, size int64, label, opid string, extra map[string]any) (int, int, error) {
+func uploadLargeFile(ctx context.Context, api *tg.Client, u *uploader.Uploader, peer tg.InputPeerClass, filePath, fileName, wholeSHA string, size int64, label, opid string, extra map[string]any) (manifestID int, partCount int, err error) {
 	f, err := os.Open(filePath)
 	if err != nil {
 		return 0, 0, err
 	}
 	defer f.Close()
+
+	// An aborted split leaves orphan part-documents with no manifest; they are
+	// hidden from list-remote (isPartMeta) and would leak storage invisibly. On any
+	// failure before the manifest lands, best-effort delete the parts already posted.
+	var posted []int
+	if ch, ok := peer.(*tg.InputPeerChannel); ok {
+		defer func() {
+			if err != nil && len(posted) > 0 {
+				_, _ = api.ChannelsDeleteMessages(ctx, &tg.ChannelsDeleteMessagesRequest{
+					Channel: &tg.InputChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash},
+					ID:      posted,
+				})
+			}
+		}()
+	}
 
 	bounds := chunkBoundaries(size, cfgChunkSize())
 	parts := make([]manifestPart, 0, len(bounds))
@@ -168,9 +183,9 @@ func uploadLargeFile(ctx context.Context, api *tg.Client, u *uploader.Uploader, 
 		ph := sha256.New()
 		sr := io.NewSectionReader(f, b[0], b[1])
 		partName := fmt.Sprintf("%s.part%04d", fileName, i)
-		inFile, err := u.FromReader(ctx, partName, io.TeeReader(sr, ph))
-		if err != nil {
-			return 0, 0, fmt.Errorf("upload part %d/%d of %s: %w", i+1, len(bounds), fileName, err)
+		inFile, upErr := u.FromReader(ctx, partName, io.TeeReader(sr, ph))
+		if upErr != nil {
+			return 0, 0, fmt.Errorf("upload part %d/%d of %s: %w", i+1, len(bounds), fileName, upErr)
 		}
 		partSHA := hex.EncodeToString(ph.Sum(nil))
 		capm := map[string]any{
@@ -181,10 +196,11 @@ func uploadLargeFile(ctx context.Context, api *tg.Client, u *uploader.Uploader, 
 			"sha256": partSHA,
 			"size":   b[1],
 		}
-		id, err := sendDoc(ctx, api, peer, inFile, partName, capm)
-		if err != nil {
-			return 0, 0, fmt.Errorf("send part %d/%d of %s: %w", i+1, len(bounds), fileName, err)
+		id, sendErr := sendDoc(ctx, api, peer, inFile, partName, capm)
+		if sendErr != nil {
+			return 0, 0, fmt.Errorf("send part %d/%d of %s: %w", i+1, len(bounds), fileName, sendErr)
 		}
+		posted = append(posted, id)
 		parts = append(parts, manifestPart{Index: i, MessageID: id, SHA256: partSHA, Size: b[1]})
 		if opid != "" {
 			pct := int(float64(i+1) / float64(len(bounds)+1) * 95)
@@ -195,9 +211,9 @@ func uploadLargeFile(ctx context.Context, api *tg.Client, u *uploader.Uploader, 
 	m := fileManifest{Marker: manifestMarker, Name: fileName, Size: size, SHA256: wholeSHA, PartCount: len(bounds), Parts: parts}
 	mb, _ := json.Marshal(m)
 	manifestName := fileName + ".manifest.json"
-	mInFile, err := u.FromBytes(ctx, manifestName, mb)
-	if err != nil {
-		return 0, 0, fmt.Errorf("upload manifest of %s: %w", fileName, err)
+	mInFile, upErr := u.FromBytes(ctx, manifestName, mb)
+	if upErr != nil {
+		return 0, 0, fmt.Errorf("upload manifest of %s: %w", fileName, upErr)
 	}
 	capm := map[string]any{
 		"marker":     manifestMarker,
@@ -212,46 +228,230 @@ func uploadLargeFile(ctx context.Context, api *tg.Client, u *uploader.Uploader, 
 	for k, v := range extra {
 		capm[k] = v
 	}
-	manifestID, err := sendDoc(ctx, api, peer, mInFile, manifestName, capm)
+	manifestID, err = sendDoc(ctx, api, peer, mInFile, manifestName, capm)
 	if err != nil {
 		return 0, 0, fmt.Errorf("send manifest of %s: %w", fileName, err)
 	}
 	return manifestID, len(bounds), nil
 }
 
-// verifyManifest streams every part of a multi-part object into a hasher (no disk),
-// checks each part's sha256 and the whole-file sha256, and reports whether the
-// stored object is intact.
-func verifyManifest(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, m fileManifest) (bool, error) {
+// countingReader counts the bytes read through it, so an encrypting stream upload
+// can report the plaintext size after the whole stream has been consumed.
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	m, err := c.r.Read(p)
+	c.n += int64(m)
+	return m, err
+}
+
+// drainChunkToTemp reads up to chunkSize bytes from r into a fresh 0600 temp under
+// the state staging dir, teeing into the whole-object hasher and a per-part hasher.
+// eof reports that the stream ended within this chunk (a short read or exact EOF).
+func drainChunkToTemp(r io.Reader, chunkSize int64, whole io.Writer) (tmpPath string, n int64, partSHA string, eof bool, err error) {
+	stageDir := filepath.Join(getStateDir(), "staging")
+	if err = os.MkdirAll(stageDir, 0700); err != nil {
+		return
+	}
+	f, err := os.CreateTemp(stageDir, "chunk-*.mtps")
+	if err != nil {
+		return
+	}
+	tmpPath = f.Name()
+	ph := sha256.New()
+	n, cerr := io.CopyN(io.MultiWriter(f, whole, ph), r, chunkSize)
+	if cErr := f.Close(); cErr != nil && cerr == nil {
+		cerr = cErr
+	}
+	if cerr == io.EOF {
+		eof = true
+	} else if cerr != nil {
+		_ = os.Remove(tmpPath)
+		err = cerr
+		return
+	}
+	if n < chunkSize {
+		eof = true
+	}
+	partSHA = hex.EncodeToString(ph.Sum(nil))
+	return
+}
+
+// uploadStream stores a stream of unknown length as part documents plus a manifest,
+// the same on-wire shape as uploadLargeFile, so download/verify/delete treat it
+// identically. It chunks the reader at cfgChunkSize() through bounded temp files
+// (so the gotd unknown-size path and its exact-multiple edge are never exercised),
+// and returns the manifest message id, part count and total stored size. On any
+// failure before the manifest lands it best-effort removes the orphan parts.
+func uploadStream(ctx context.Context, api *tg.Client, u *uploader.Uploader, peer tg.InputPeerClass, r io.Reader, name, label, opid string, encrypted bool, plainSize func() int64) (manifestID int, partCount int, size int64, err error) {
+	var posted []int
+	if ch, ok := peer.(*tg.InputPeerChannel); ok {
+		defer func() {
+			if err != nil && len(posted) > 0 {
+				_, _ = api.ChannelsDeleteMessages(ctx, &tg.ChannelsDeleteMessagesRequest{
+					Channel: &tg.InputChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash},
+					ID:      posted,
+				})
+			}
+		}()
+	}
+
+	chunkSize := cfgChunkSize()
+	whole := sha256.New()
+	var parts []manifestPart
+	var total int64
+	idx := 0
+	for {
+		tmpPath, n, partSHA, eof, derr := drainChunkToTemp(r, chunkSize, whole)
+		if derr != nil {
+			return 0, 0, 0, fmt.Errorf("read stream chunk %d: %w", idx, derr)
+		}
+		if n == 0 && idx > 0 {
+			// Stream ended exactly on a chunk boundary: no trailing empty part.
+			_ = os.Remove(tmpPath)
+			break
+		}
+		partName := fmt.Sprintf("%s.part%04d", name, idx)
+		inFile, upErr := u.FromPath(ctx, tmpPath)
+		if upErr != nil {
+			_ = os.Remove(tmpPath)
+			return 0, 0, 0, fmt.Errorf("upload part %d of %s: %w", idx+1, name, upErr)
+		}
+		capm := map[string]any{"part": true, "index": idx, "name": name, "sha256": partSHA, "size": n}
+		id, sendErr := sendDoc(ctx, api, peer, inFile, partName, capm)
+		_ = os.Remove(tmpPath)
+		if sendErr != nil {
+			return 0, 0, 0, fmt.Errorf("send part %d of %s: %w", idx+1, name, sendErr)
+		}
+		posted = append(posted, id)
+		parts = append(parts, manifestPart{Index: idx, MessageID: id, SHA256: partSHA, Size: n})
+		total += n
+		if opid != "" {
+			updateProgress(opid, fmt.Sprintf("telegram: %s part %d", name, idx+1), name, 50)
+		}
+		idx++
+		if eof {
+			break
+		}
+	}
+
+	wholeSHA := hex.EncodeToString(whole.Sum(nil))
+	m := fileManifest{Marker: manifestMarker, Name: name, Size: total, SHA256: wholeSHA, PartCount: idx, Parts: parts}
+	mb, _ := json.Marshal(m)
+	manifestName := name + ".manifest.json"
+	mInFile, upErr := u.FromBytes(ctx, manifestName, mb)
+	if upErr != nil {
+		return 0, 0, 0, fmt.Errorf("upload manifest of %s: %w", name, upErr)
+	}
+	capm := map[string]any{
+		"marker":     manifestMarker,
+		"name":       name,
+		"size":       total,
+		"sha256":     wholeSHA,
+		"part_count": idx,
+	}
+	if label != "" {
+		capm["label"] = label
+	}
+	if encrypted {
+		capm["encrypted"] = true
+		capm["orig_name"] = name
+		capm["plain_size"] = plainSize()
+	}
+	manifestID, err = sendDoc(ctx, api, peer, mInFile, manifestName, capm)
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("send manifest of %s: %w", name, err)
+	}
+	return manifestID, idx, total, nil
+}
+
+// streamManifest reassembles a multi-part object straight into w (no temp file),
+// fetching each part in order, verifying the part sha256 and the whole-file sha256.
+// Bytes are written to w as they arrive, so a mismatch surfaces after some output
+// has already been produced: the caller's contract (a non-zero exit means discard)
+// covers that. Used by download --stdout.
+func streamManifest(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, m fileManifest, w io.Writer) error {
 	parts := append([]manifestPart(nil), m.Parts...)
 	sort.Slice(parts, func(i, j int) bool { return parts[i].Index < parts[j].Index })
 	whole := sha256.New()
 	for _, p := range parts {
 		doc, _, err := getDocByRef(ctx, api, peer, p.MessageID)
 		if err != nil {
-			return false, err
+			return fmt.Errorf("fetch part %d (msg %d): %w", p.Index, p.MessageID, err)
+		}
+		ph := sha256.New()
+		loc := &tg.InputDocumentFileLocation{ID: doc.ID, AccessHash: doc.AccessHash, FileReference: doc.FileReference}
+		if _, err := downloader.NewDownloader().WithPartSize(cfgPartSize()).Download(api, loc).Stream(ctx, io.MultiWriter(w, whole, ph)); err != nil {
+			return fmt.Errorf("download part %d: %w", p.Index, err)
+		}
+		if got := hex.EncodeToString(ph.Sum(nil)); got != p.SHA256 {
+			return fmt.Errorf("part %d: got %s want %s: %w", p.Index, got, p.SHA256, errSHAMismatch)
+		}
+	}
+	if got := hex.EncodeToString(whole.Sum(nil)); got != m.SHA256 {
+		return fmt.Errorf("whole-file: got %s want %s: %w", got, m.SHA256, errSHAMismatch)
+	}
+	return nil
+}
+
+// verifyManifest streams every part of a multi-part object into a hasher (no disk),
+// checks each part's sha256 and the whole-file sha256, and reports whether the
+// stored object is intact.
+func verifyManifest(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, m fileManifest) (ok bool, computedSHA string, err error) {
+	parts := append([]manifestPart(nil), m.Parts...)
+	sort.Slice(parts, func(i, j int) bool { return parts[i].Index < parts[j].Index })
+	whole := sha256.New()
+	for _, p := range parts {
+		doc, _, err := getDocByRef(ctx, api, peer, p.MessageID)
+		if err != nil {
+			return false, "", err
 		}
 		ph := sha256.New()
 		loc := &tg.InputDocumentFileLocation{ID: doc.ID, AccessHash: doc.AccessHash, FileReference: doc.FileReference}
 		if _, err := downloader.NewDownloader().WithPartSize(cfgPartSize()).Download(api, loc).Stream(ctx, io.MultiWriter(whole, ph)); err != nil {
-			return false, err
+			return false, "", err
 		}
 		if hex.EncodeToString(ph.Sum(nil)) != p.SHA256 {
-			return false, nil
+			return false, hex.EncodeToString(whole.Sum(nil)), nil
 		}
 	}
-	return hex.EncodeToString(whole.Sum(nil)) == m.SHA256, nil
+	computedSHA = hex.EncodeToString(whole.Sum(nil))
+	return computedSHA == m.SHA256, computedSHA, nil
 }
 
-// manifestFromDoc streams a manifest document's JSON body and parses it.
+// maxManifestBytes caps the manifest document streamed into memory, so a tampered or
+// oversized manifest (a shared channel is attacker-writable) cannot exhaust RAM. A
+// real manifest, even for a multi-terabyte object, is only a few MB of JSON, so this
+// is far beyond any legitimate need.
+const maxManifestBytes = 64 << 20
+
+// cappedWriter buffers up to maxManifestBytes and then fails, so streaming a manifest
+// cannot grow the buffer without bound.
+type cappedWriter struct {
+	buf bytes.Buffer
+	n   int64
+}
+
+func (c *cappedWriter) Write(p []byte) (int, error) {
+	if c.n+int64(len(p)) > maxManifestBytes {
+		return 0, fmt.Errorf("manifest exceeds %d bytes", maxManifestBytes)
+	}
+	c.n += int64(len(p))
+	return c.buf.Write(p)
+}
+
+// manifestFromDoc streams a manifest document's JSON body (bounded) and parses it.
 func manifestFromDoc(ctx context.Context, api *tg.Client, doc *tg.Document) (fileManifest, error) {
-	var buf bytes.Buffer
+	var cw cappedWriter
 	loc := &tg.InputDocumentFileLocation{ID: doc.ID, AccessHash: doc.AccessHash, FileReference: doc.FileReference}
-	if _, err := downloader.NewDownloader().Download(api, loc).Stream(ctx, &buf); err != nil {
+	if _, err := downloader.NewDownloader().Download(api, loc).Stream(ctx, &cw); err != nil {
 		return fileManifest{}, err
 	}
 	var m fileManifest
-	if err := json.Unmarshal(buf.Bytes(), &m); err != nil {
+	if err := json.Unmarshal(cw.buf.Bytes(), &m); err != nil {
 		return fileManifest{}, err
 	}
 	return m, nil
@@ -262,14 +462,16 @@ func manifestFromDoc(ctx context.Context, api *tg.Client, doc *tg.Document) (fil
 // whole-file sha256, and only then renames onto outPath. A failure at any point
 // leaves no file at outPath.
 func downloadManifest(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, m fileManifest, outPath, opid string) error {
-	if err := os.MkdirAll(filepath.Dir(outPath), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(outPath), 0700); err != nil {
 		return err
 	}
-	tmp := outPath + ".mtps-part"
-	of, err := os.Create(tmp)
+	// Reassemble into a unique 0600 temp, then rename: avoids the predictable-name
+	// symlink-clobber that os.Create would allow, and the output inherits 0600.
+	of, err := os.CreateTemp(filepath.Dir(outPath), "part-*.mtps")
 	if err != nil {
 		return err
 	}
+	tmp := of.Name()
 	cleanup := func() {
 		of.Close()
 		_ = os.Remove(tmp)

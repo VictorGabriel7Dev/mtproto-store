@@ -57,7 +57,8 @@ jobs:
           "$(go env GOPATH)/bin/govulncheck" ./...
 
   build:
-    # check runs on every push; the build matrix only on tags, PRs and manual runs.
+    # The build matrix runs on tag pushes and manual dispatch; pull requests are
+    # gated by the separate ci.yml check, so they do not cross-compile here.
     if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     strategy:
@@ -90,20 +91,22 @@ jobs:
         run: |
           out="mtproto-store-${{ matrix.name }}"
           [ "${{ matrix.goos }}" = "windows" ] && out="$out.exe"
-          go build -trimpath -ldflags="-s -w" -o "$out" .
+          ver="${GITHUB_REF_NAME}"
+          sha="${GITHUB_SHA:0:7}"
+          go build -trimpath -ldflags="-s -w -X main.version=$ver -X main.commit=$sha" -o "$out" .
           echo "OUT=$out" >> "$GITHUB_ENV"
           ls -la "$out"
 
-      - name: Compress (UPX, best-effort)
+      - name: Compress (UPX)
         if: matrix.upx
         run: |
-          # UPX only shrinks the artifact; a flaky mirror must never break the release,
-          # so a failure here degrades to shipping the uncompressed binary.
-          if sudo apt-get update -qq && sudo apt-get install -y -qq upx-ucl; then
-            upx -q --best --lzma "${{ env.OUT }}" || echo "UPX compression skipped"
-          else
-            echo "UPX install skipped (shipping uncompressed)"
-          fi
+          # Linux/Android binaries ship UPX-compressed. It is mandatory, not
+          # best-effort, so SHA256SUMS stays deterministic across re-runs of the same
+          # tag: a degrade-to-uncompressed fallback would publish a different checksum
+          # depending on whether the apt mirror served upx that run.
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq upx-ucl
+          upx -q --best --lzma "${{ env.OUT }}"
           ls -la "${{ env.OUT }}"
 
       - uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0

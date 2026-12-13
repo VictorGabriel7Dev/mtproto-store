@@ -14,6 +14,9 @@ func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 	t.Setenv("MTPROTO_STORE_AGE_PASSPHRASE", "correct horse battery staple")
 
 	dir := t.TempDir()
+	// Keep the encryption temp (written under the state staging dir) inside the test
+	// sandbox instead of the real $HOME/.mtproto-store.
+	t.Setenv("MTPROTO_STORE_STATE", dir)
 	src := make([]byte, 200003)
 	rng := rand.New(rand.NewSource(7))
 	_, _ = rng.Read(src)
@@ -22,7 +25,7 @@ func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	encPath, plainSHA, plainSize, err := encryptFileToTemp(srcPath)
+	encPath, plainSize, err := encryptFileToTemp(srcPath)
 	if err != nil {
 		t.Fatalf("encrypt: %v", err)
 	}
@@ -47,9 +50,6 @@ func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 	}
 	if !bytes.Equal(back, src) {
 		t.Fatal("decrypted bytes differ from source")
-	}
-	if got, _ := computeSHA256(outPath); got != plainSHA {
-		t.Fatalf("decrypted sha %s != recorded plaintext sha %s", got, plainSHA)
 	}
 
 	// A wrong passphrase must fail to decrypt (fail closed).

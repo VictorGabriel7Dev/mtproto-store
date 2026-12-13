@@ -88,12 +88,15 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `check-auth` (نام مستعار `status`) | گزارش وضعیت احراز هویت |
 | `init-storage [--title <title>] [--channel-id <id>]` | ساخت یا استفادهٔ دوباره از کانال ذخیره‌سازی خصوصی |
 | `upload --dir <path> [flags]` | فایل‌های یک پوشه را تکه‌تکه بارگذاری می‌کند |
+| `upload --stdin --name <name>` | جریانی را که از stdin خوانده می‌شود به‌عنوان یک شیء واحد بارگذاری می‌کند |
 | `download --ref <id> --out <path> [flags]` | دانلود یک شیء ذخیره‌شده (بازسازی‌شده و با صحت تأییدشده) |
+| `download --ref <id> --stdout` | یک شیء ذخیره‌شده را در stdout می‌نویسد (داده در stdout، خطاها در stderr) |
 | `verify --ref <id>` | بررسی دوبارهٔ sha256 یک شیء ذخیره‌شده بدون دانلود آن |
 | `delete --ref <id>[,<id>...]` | حذف یک یا چند مورد ذخیره‌شده (از جمله بخش‌های یک شیء تقسیم‌شده) |
 | `list-remote` (نام مستعار `list-backups`) | فهرست‌کردن موارد ذخیره‌شده |
 | `meta --ref <id>` | نمایش فراداده ذخیره‌شده یک مورد بدون دانلود آن |
 | `usage` | گزارش تعداد اشیاء و بایت‌های ذخیره‌شده |
+| `version` (aliases `--version`, `-v`) | نسخه و کامیت ساخت را چاپ می‌کند |
 | `logout` | کنارگذاشتن نشست محلی |
 
 ## پیکربندی (متغیرهای محیطی)
@@ -109,6 +112,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `MTPROTO_STORE_THREADS` | `4` | تعداد رشته‌های انتقال موازی |
 | `MTPROTO_STORE_PART_KB` | `512` | اندازهٔ بخش انتقال، بر حسب KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (هیچ) | عبارت‌عبور [age](https://age-encryption.org) اختیاری (متقارن: رمزگذاری و رمزگشایی) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (هیچ) | عبارت عبور age را به‌جای محیط از یک فایل می‌خواند |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (هیچ) | کلید(های) عمومی age X25519 برای رمزگذاری به سوی آن (نامتقارن) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (هیچ) | کلید خصوصی age X25519، یا مسیری به آن، برای رمزگشایی |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | مهلت هر عملیات، بر حسب ثانیه |

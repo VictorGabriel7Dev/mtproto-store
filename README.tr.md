@@ -88,12 +88,15 @@ Her komut, stdout'a tek bir JSON nesnesi yazar (`"ok": true | false`).
 | `check-auth` (alias `status`) | Kimlik doğrulama durumunu bildir |
 | `init-storage [--title <title>] [--channel-id <id>]` | Özel depolama kanalını oluştur veya yeniden kullan |
 | `upload --dir <path> [flags]` | Bir dizindeki dosyaları parçalar hâlinde yükler |
+| `upload --stdin --name <name>` | stdin'den okunan bir akışı tek bir nesne olarak yükler |
 | `download --ref <id> --out <path> [flags]` | Depolanan bir nesneyi indir (yeniden birleştirilir ve bütünlüğü doğrulanır) |
+| `download --ref <id> --stdout` | Depolanan bir nesneyi stdout'a yazar (yük stdout'a, hatalar stderr'e) |
 | `verify --ref <id>` | Depolanan bir nesnenin sha256'sını indirmeden yeniden denetle |
 | `delete --ref <id>[,<id>...]` | Bir veya daha fazla depolanan öğeyi sil (bölünmüş bir nesnenin parçaları dahil) |
 | `list-remote` (alias `list-backups`) | Depolanan öğeleri listele |
 | `meta --ref <id>` | Bir öğenin depolanan meta verisini indirmeden göster |
 | `usage` | Kaç nesnenin ve baytın depolandığını bildir |
+| `version` (aliases `--version`, `-v`) | Yapı sürümünü ve commit'ini yazdırır |
 | `logout` | Yerel oturumu bırak |
 
 ## Yapılandırma (ortam)
@@ -109,6 +112,7 @@ Her komut, stdout'a tek bir JSON nesnesi yazar (`"ok": true | false`).
 | `MTPROTO_STORE_THREADS` | `4` | Paralel aktarım iş parçacıkları |
 | `MTPROTO_STORE_PART_KB` | `512` | Aktarım parça boyutu, KiB cinsinden |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (yok) | İsteğe bağlı [age](https://age-encryption.org) parolası (simetrik: şifreler ve şifre çözer) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (yok) | age parolasını ortam yerine bir dosyadan okur |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (yok) | Şifrelemek için age X25519 genel anahtar(lar)ı (asimetrik) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (yok) | Şifre çözmek için age X25519 gizli anahtarı veya ona giden bir yol |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | İşlem başına zaman aşımı, saniye cinsinden |

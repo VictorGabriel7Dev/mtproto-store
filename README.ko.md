@@ -88,12 +88,15 @@ MTProto 스택(`gotd/td` 에 Telegram Desktop 을 흉내 내는 TLS 위장 리�
 | `check-auth`(별칭 `status`) | 인증 상태를 보고한다 |
 | `init-storage [--title <title>] [--channel-id <id>]` | 비공개 스토리지 채널을 생성하거나 재사용한다 |
 | `upload --dir <path> [flags]` | 디렉터리의 파일을 청크로 업로드 |
+| `upload --stdin --name <name>` | stdin에서 읽은 스트림을 단일 오브젝트로 업로드 |
 | `download --ref <id> --out <path> [flags]` | 저장된 오브젝트를 다운로드한다 (재조립 및 무결성 검증됨) |
+| `download --ref <id> --stdout` | 저장된 오브젝트를 stdout으로 쓴다 (페이로드는 stdout, 오류는 stderr) |
 | `verify --ref <id>` | 다운로드하지 않고 저장된 오브젝트의 sha256 을 다시 확인한다 |
 | `delete --ref <id>[,<id>...]` | 저장된 항목을 하나 이상 삭제한다 (분할된 오브젝트의 파트도 포함) |
 | `list-remote`(별칭 `list-backups`) | 저장된 항목을 나열한다 |
 | `meta --ref <id>` | 다운로드하지 않고 한 항목의 저장된 메타데이터를 표시한다 |
 | `usage` | 저장된 오브젝트 수와 바이트 수를 보고한다 |
+| `version` (aliases `--version`, `-v`) | 빌드 버전과 커밋을 출력한다 |
 | `logout` | 로컬 세션을 폐기한다 |
 
 ## 구성(환경 변수)
@@ -109,6 +112,7 @@ MTProto 스택(`gotd/td` 에 Telegram Desktop 을 흉내 내는 TLS 위장 리�
 | `MTPROTO_STORE_THREADS` | `4` | 병렬 전송 스레드 수 |
 | `MTPROTO_STORE_PART_KB` | `512` | 전송 파트 크기 (KiB 단위) |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (없음) | 옵트인 [age](https://age-encryption.org) 암호문구 (대칭 방식: 암호화와 복호화) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (없음) | age 암호를 환경이 아닌 파일에서 읽는다 |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (없음) | 암호화 대상 age X25519 공개 키 (비대칭 방식) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (없음) | 복호화용 age X25519 비밀 키 또는 그 경로 |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | 작업별 타임아웃 (초 단위) |

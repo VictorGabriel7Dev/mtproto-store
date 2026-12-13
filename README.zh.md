@@ -88,12 +88,15 @@ MTProto 栈（`gotd/td` 加上一个模拟 Telegram Desktop 的 TLS 伪装解析
 | `check-auth`（别名 `status`） | 报告认证状态 |
 | `init-storage [--title <title>] [--channel-id <id>]` | 创建或复用私有存储频道 |
 | `upload --dir <path> [flags]` | 将目录中的文件分块上传 |
+| `upload --stdin --name <name>` | 将从 stdin 读取的流作为单个对象上传 |
 | `download --ref <id> --out <path> [flags]` | 下载已存储的对象（重新组装并经过完整性校验） |
+| `download --ref <id> --stdout` | 将已存储的对象写入 stdout（载荷到 stdout，错误到 stderr） |
 | `verify --ref <id>` | 不下载即重新校验已存储对象的 sha256 |
 | `delete --ref <id>[,<id>...]` | 删除一个或多个已存储的项目（包括分块对象的各个分块） |
 | `list-remote`（别名 `list-backups`） | 列出已存储的项目 |
 | `meta --ref <id>` | 不下载即显示某个项目的已存储元数据 |
 | `usage` | 报告已存储的对象数量和字节数 |
+| `version` (aliases `--version`, `-v`) | 打印构建版本和提交 |
 | `logout` | 丢弃本地会话 |
 
 ## 配置（环境变量）
@@ -109,6 +112,7 @@ MTProto 栈（`gotd/td` 加上一个模拟 Telegram Desktop 的 TLS 伪装解析
 | `MTPROTO_STORE_THREADS` | `4` | 并行传输线程数 |
 | `MTPROTO_STORE_PART_KB` | `512` | 传输分片大小（以 KiB 为单位） |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | （无） | 可选启用的 [age](https://age-encryption.org) 口令（对称：加密与解密） |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | （无） | 从文件而非环境变量读取 age 口令 |
 | `MTPROTO_STORE_AGE_RECIPIENT` | （无） | 用于加密的 age X25519 公钥（非对称） |
 | `MTPROTO_STORE_AGE_IDENTITY` | （无） | 用于解密的 age X25519 私钥，或其路径 |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | 每次操作的超时（以秒为单位） |

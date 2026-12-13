@@ -88,12 +88,15 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `check-auth` (alias `status`) | Сообщить состояние аутентификации |
 | `init-storage [--title <title>] [--channel-id <id>]` | Создать или повторно использовать приватный канал хранилища |
 | `upload --dir <path> [flags]` | Загружает файлы из каталога по частям |
+| `upload --stdin --name <name>` | Загружает поток, прочитанный из stdin, как один объект |
 | `download --ref <id> --out <path> [flags]` | Скачать сохранённый объект (пересобранный и с проверкой целостности) |
+| `download --ref <id> --stdout` | Записывает сохранённый объект в stdout (данные в stdout, ошибки в stderr) |
 | `verify --ref <id>` | Повторно проверить sha256 сохранённого объекта без его скачивания |
 | `delete --ref <id>[,<id>...]` | Удалить один или несколько сохранённых элементов (в том числе части разбитого объекта) |
 | `list-remote` (alias `list-backups`) | Вывести список сохранённых элементов |
 | `meta --ref <id>` | Показать сохранённые метаданные одного элемента без скачивания |
 | `usage` | Сообщить, сколько объектов и байтов сохранено |
+| `version` (aliases `--version`, `-v`) | Выводит версию и коммит сборки |
 | `logout` | Удалить локальную сессию |
 
 ## Конфигурация (окружение)
@@ -109,6 +112,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `MTPROTO_STORE_THREADS` | `4` | Параллельные потоки передачи |
 | `MTPROTO_STORE_PART_KB` | `512` | Размер части передачи, в КиБ |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (нет) | Необязательная парольная фраза [age](https://age-encryption.org) (симметрично: шифрует и расшифровывает) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (нет) | Читает пароль age из файла вместо окружения |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (нет) | Открытый ключ(и) age X25519 для шифрования (асимметрично) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (нет) | Секретный ключ age X25519 или путь к нему для расшифровки |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Тайм-аут на операцию, в секундах |

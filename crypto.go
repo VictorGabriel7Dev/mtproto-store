@@ -23,11 +23,10 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"filippo.io/age"
@@ -36,22 +35,41 @@ import (
 // Opt-in client-side encryption with age. OFF by default: with no key material
 // configured the payload is stored verbatim, byte-identical to an unencrypted
 // build. A passphrase (MTPROTO_STORE_AGE_PASSPHRASE, symmetric scrypt) is the
-// simplest form and covers both encrypt and decrypt; asymmetric X25519 is also
-// supported via MTPROTO_STORE_AGE_RECIPIENT (public key, to encrypt) and
-// MTPROTO_STORE_AGE_IDENTITY (secret key or a path to one, to decrypt). Telegram
-// channels are not end-to-end encrypted, so encryption keeps the payload private
-// from the server; the caption metadata (name, sizes) is not encrypted.
+// simplest form and covers both encrypt and decrypt; MTPROTO_STORE_AGE_PASSPHRASE_FILE
+// reads it from a file instead, keeping it out of the process environment. Asymmetric
+// X25519 is also supported via MTPROTO_STORE_AGE_RECIPIENT (public key, to encrypt)
+// and MTPROTO_STORE_AGE_IDENTITY (secret key or a path to one, to decrypt). Telegram
+// channels are not end-to-end encrypted, so encryption keeps the payload private from
+// the server. age is an authenticated format (AEAD): any tampering or corruption of
+// the stored ciphertext makes decryption fail closed, so no separate plaintext digest
+// is stored. The caption metadata (original name and sizes) is NOT encrypted.
+
+// agePassphrase returns the symmetric passphrase from MTPROTO_STORE_AGE_PASSPHRASE,
+// or from the file named by MTPROTO_STORE_AGE_PASSPHRASE_FILE (trailing newline
+// trimmed), "" if neither is set. The file form avoids exposing the secret via the
+// process environment (/proc/<pid>/environ).
+func agePassphrase() string {
+	if p := os.Getenv("MTPROTO_STORE_AGE_PASSPHRASE"); p != "" {
+		return p
+	}
+	if f := strings.TrimSpace(os.Getenv("MTPROTO_STORE_AGE_PASSPHRASE_FILE")); f != "" {
+		if b, err := os.ReadFile(f); err == nil {
+			return strings.TrimRight(string(b), "\r\n")
+		}
+	}
+	return ""
+}
 
 func ageEncryptEnabled() bool {
-	return os.Getenv("MTPROTO_STORE_AGE_PASSPHRASE") != "" || os.Getenv("MTPROTO_STORE_AGE_RECIPIENT") != ""
+	return agePassphrase() != "" || os.Getenv("MTPROTO_STORE_AGE_RECIPIENT") != ""
 }
 
 func ageDecryptAvailable() bool {
-	return os.Getenv("MTPROTO_STORE_AGE_PASSPHRASE") != "" || os.Getenv("MTPROTO_STORE_AGE_IDENTITY") != ""
+	return agePassphrase() != "" || os.Getenv("MTPROTO_STORE_AGE_IDENTITY") != ""
 }
 
 func ageRecipients() ([]age.Recipient, error) {
-	if p := os.Getenv("MTPROTO_STORE_AGE_PASSPHRASE"); p != "" {
+	if p := agePassphrase(); p != "" {
 		r, err := age.NewScryptRecipient(p)
 		if err != nil {
 			return nil, err
@@ -73,7 +91,7 @@ func ageRecipients() ([]age.Recipient, error) {
 }
 
 func ageIdentities() ([]age.Identity, error) {
-	if p := os.Getenv("MTPROTO_STORE_AGE_PASSPHRASE"); p != "" {
+	if p := agePassphrase(); p != "" {
 		id, err := age.NewScryptIdentity(p)
 		if err != nil {
 			return nil, err
@@ -111,52 +129,59 @@ func ageIdentities() ([]age.Identity, error) {
 	return ids, nil
 }
 
-// encryptFileToTemp age-encrypts srcPath into a sibling temp file, returning the
-// temp path and the plaintext sha256 and size (recorded in meta so a decrypting
-// download can verify the original after decryption). The caller removes the temp.
-func encryptFileToTemp(srcPath string) (encPath, plainSHA string, plainSize int64, err error) {
+// encryptFileToTemp age-encrypts srcPath into a unique 0600 temp file under the
+// state staging directory (not next to the source, so a leftover from a crash is
+// never picked up by a later upload --dir), returning the temp path and the
+// plaintext size (recorded in meta so a decrypting download reports the logical
+// size). The caller removes the temp.
+func encryptFileToTemp(srcPath string) (encPath string, plainSize int64, err error) {
 	recs, err := ageRecipients()
 	if err != nil {
-		return "", "", 0, err
+		return "", 0, err
 	}
 	in, err := os.Open(srcPath)
 	if err != nil {
-		return "", "", 0, err
+		return "", 0, err
 	}
 	defer in.Close()
 
-	encPath = srcPath + ".mtps-enc"
-	out, err := os.Create(encPath)
-	if err != nil {
-		return "", "", 0, err
+	stageDir := filepath.Join(getStateDir(), "staging")
+	if err := os.MkdirAll(stageDir, 0700); err != nil {
+		return "", 0, err
 	}
+	out, err := os.CreateTemp(stageDir, "enc-*.mtps")
+	if err != nil {
+		return "", 0, err
+	}
+	encPath = out.Name()
 	w, err := age.Encrypt(out, recs...)
 	if err != nil {
 		out.Close()
 		_ = os.Remove(encPath)
-		return "", "", 0, err
+		return "", 0, err
 	}
-	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(w, h), in)
+	n, err := io.Copy(w, in)
 	if err != nil {
 		_ = w.Close()
 		out.Close()
 		_ = os.Remove(encPath)
-		return "", "", 0, err
+		return "", 0, err
 	}
 	if err := w.Close(); err != nil { // flush the age footer
 		out.Close()
 		_ = os.Remove(encPath)
-		return "", "", 0, err
+		return "", 0, err
 	}
 	if err := out.Close(); err != nil {
 		_ = os.Remove(encPath)
-		return "", "", 0, err
+		return "", 0, err
 	}
-	return encPath, hex.EncodeToString(h.Sum(nil)), n, nil
+	return encPath, n, nil
 }
 
-// decryptFile age-decrypts encPath onto outPath (atomic via a temp + rename).
+// decryptFile age-decrypts encPath onto outPath (atomic via a unique 0600 temp in
+// the destination directory + rename). age authenticates the ciphertext, so a wrong
+// key or any tampering fails here rather than producing a bad plaintext.
 func decryptFile(encPath, outPath string) error {
 	ids, err := ageIdentities()
 	if err != nil {
@@ -171,11 +196,11 @@ func decryptFile(encPath, outPath string) error {
 	if err != nil {
 		return err
 	}
-	tmp := outPath + ".mtps-dec"
-	out, err := os.Create(tmp)
+	out, err := os.CreateTemp(filepath.Dir(outPath), "dec-*.mtps")
 	if err != nil {
 		return err
 	}
+	tmp := out.Name()
 	if _, err := io.Copy(out, r); err != nil {
 		out.Close()
 		_ = os.Remove(tmp)
@@ -186,16 +211,6 @@ func decryptFile(encPath, outPath string) error {
 		return err
 	}
 	return os.Rename(tmp, outPath)
-}
-
-// plainSHAOf extracts the plaintext sha256 from caption meta of an encrypted object.
-func plainSHAOf(meta map[string]any) string {
-	if meta != nil {
-		if s, ok := meta["plain_sha256"].(string); ok {
-			return s
-		}
-	}
-	return ""
 }
 
 // isEncryptedMeta reports whether a stored object was encrypted at upload.

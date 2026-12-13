@@ -24,6 +24,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -53,6 +54,25 @@ func cfgThreads() int  { return envInt("MTPROTO_STORE_THREADS", 4) }
 func cfgPartSize() int { return envInt("MTPROTO_STORE_PART_KB", 512) * 1024 }
 func cfgOpTimeout() time.Duration {
 	return time.Duration(envInt("MTPROTO_STORE_TIMEOUT_SEC", 1800)) * time.Second
+}
+
+// validateTransferConfig fails fast with a clear message when the tunable transfer
+// knobs are set to values Telegram will reject, instead of surfacing them as an
+// opaque ERR_UPLOAD/ERR_DOWNLOAD deep in a transfer. MTPROTO_STORE_PART_KB must be a
+// divisor of 512 that is also a multiple of 4 (valid for both upload and download:
+// 4, 8, 16, 32, 64, 128, 256 or 512); MTPROTO_STORE_CHUNK_MB must not push a part
+// document past Telegram's 3999-part ceiling at the configured part size.
+func validateTransferConfig() error {
+	partKB := envInt("MTPROTO_STORE_PART_KB", 512)
+	if partKB < 4 || 512%partKB != 0 || partKB%4 != 0 {
+		return fmt.Errorf("MTPROTO_STORE_PART_KB=%d invalid: must be one of 4, 8, 16, 32, 64, 128, 256, 512", partKB)
+	}
+	partSize := int64(partKB) * 1024
+	chunk := cfgChunkSize()
+	if parts := (chunk + partSize - 1) / partSize; parts > 3999 {
+		return fmt.Errorf("MTPROTO_STORE_CHUNK_MB too large: %d-byte chunk at %d KiB parts needs %d parts (max 3999); lower MTPROTO_STORE_CHUNK_MB or raise MTPROTO_STORE_PART_KB", chunk, partKB, parts)
+	}
+	return nil
 }
 
 // floodWaitMiddleware transparently honors Telegram's FLOOD_WAIT: on a rate-limit

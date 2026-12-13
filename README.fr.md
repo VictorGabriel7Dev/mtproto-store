@@ -88,12 +88,15 @@ Chaque commande imprime un unique objet JSON sur stdout (`"ok": true | false`).
 | `check-auth` (alias `status`) | Rapporte l'état d'authentification |
 | `init-storage [--title <title>] [--channel-id <id>]` | Crée ou réutilise le canal de stockage privé |
 | `upload --dir <path> [flags]` | Téléverse les fichiers d'un répertoire sous forme de chunks |
+| `upload --stdin --name <name>` | Téléverse un flux lu depuis stdin comme un seul objet |
 | `download --ref <id> --out <path> [flags]` | Télécharge un objet stocké (réassemblé et vérifié en intégrité) |
+| `download --ref <id> --stdout` | Écrit un objet stocké sur stdout (payload sur stdout, erreurs sur stderr) |
 | `verify --ref <id>` | Revérifie le sha256 d'un objet stocké sans le télécharger |
 | `delete --ref <id>[,<id>...]` | Supprime un ou plusieurs éléments stockés (aussi les parties d'un objet découpé) |
 | `list-remote` (alias `list-backups`) | Liste les éléments stockés |
 | `meta --ref <id>` | Affiche les métadonnées stockées d'un élément sans le télécharger |
 | `usage` | Rapporte combien d'objets et d'octets sont stockés |
+| `version` (aliases `--version`, `-v`) | Affiche la version et le commit du build |
 | `logout` | Abandonne la session locale |
 
 ## Configuration (environnement)
@@ -109,6 +112,7 @@ Chaque commande imprime un unique objet JSON sur stdout (`"ok": true | false`).
 | `MTPROTO_STORE_THREADS` | `4` | Threads de transfert parallèles |
 | `MTPROTO_STORE_PART_KB` | `512` | Taille de la partie de transfert, en KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (aucun) | Phrase secrète [age](https://age-encryption.org) optionnelle (symétrique : chiffre et déchiffre) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (aucun) | Lit la phrase secrète age depuis un fichier au lieu de l'environnement |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (aucun) | Clé(s) publique(s) X25519 age vers laquelle chiffrer (asymétrique) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (aucun) | Clé secrète X25519 age, ou un chemin vers elle, pour déchiffrer |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Délai d'expiration par opération, en secondes |

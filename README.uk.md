@@ -88,12 +88,15 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `check-auth` (alias `status`) | Повідомити стан автентифікації |
 | `init-storage [--title <title>] [--channel-id <id>]` | Створити або повторно використати приватний канал сховища |
 | `upload --dir <path> [flags]` | Завантажує файли з каталогу частинами |
+| `upload --stdin --name <name>` | Завантажує потік, прочитаний зі stdin, як один об'єкт |
 | `download --ref <id> --out <path> [flags]` | Завантажити збережений об'єкт (пересобраний і з перевіркою цілісності) |
+| `download --ref <id> --stdout` | Записує збережений об'єкт у stdout (дані в stdout, помилки в stderr) |
 | `verify --ref <id>` | Повторно перевірити sha256 збереженого об'єкта без його завантаження |
 | `delete --ref <id>[,<id>...]` | Видалити один або кілька збережених елементів (зокрема частини розбитого об'єкта) |
 | `list-remote` (alias `list-backups`) | Вивести список збережених елементів |
 | `meta --ref <id>` | Показати збережені метадані одного елемента без завантаження |
 | `usage` | Повідомити, скільки об'єктів і байтів збережено |
+| `version` (aliases `--version`, `-v`) | Виводить версію та коміт збірки |
 | `logout` | Видалити локальну сесію |
 
 ## Конфігурація (середовище)
@@ -109,6 +112,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `MTPROTO_STORE_THREADS` | `4` | Паралельні потоки передачі |
 | `MTPROTO_STORE_PART_KB` | `512` | Розмір частини передачі, у КіБ |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (немає) | Необов'язкова парольна фраза [age](https://age-encryption.org) (симетрично: шифрує і розшифровує) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (немає) | Читає пароль age з файлу замість середовища |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (немає) | Відкритий ключ(і) age X25519 для шифрування (асиметрично) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (немає) | Секретний ключ age X25519 або шлях до нього для розшифрування |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Тайм-аут на операцію, у секундах |

@@ -88,12 +88,15 @@ Elk commando drukt één JSON-object af op stdout (`"ok": true | false`).
 | `check-auth` (alias `status`) | Rapporteer de authenticatiestatus |
 | `init-storage [--title <title>] [--channel-id <id>]` | Maak of hergebruik het privé-opslagkanaal |
 | `upload --dir <path> [flags]` | Uploadt de bestanden in een map in delen |
+| `upload --stdin --name <name>` | Upload een stream gelezen van stdin als één object |
 | `download --ref <id> --out <path> [flags]` | Download een opgeslagen object (weer samengevoegd en op integriteit geverifieerd) |
+| `download --ref <id> --stdout` | Schrijft een opgeslagen object naar stdout (payload naar stdout, fouten naar stderr) |
 | `verify --ref <id>` | Controleer de sha256 van een opgeslagen object opnieuw zonder het te downloaden |
 | `delete --ref <id>[,<id>...]` | Verwijder een of meer opgeslagen items (ook de onderdelen van een gesplitst object) |
 | `list-remote` (alias `list-backups`) | Toon een lijst van opgeslagen items |
 | `meta --ref <id>` | Toon de opgeslagen metadata van één item zonder te downloaden |
 | `usage` | Rapporteer hoeveel objecten en bytes zijn opgeslagen |
+| `version` (aliases `--version`, `-v`) | Toont de versie en commit van de build |
 | `logout` | Verwijder de lokale sessie |
 
 ## Configuratie (omgeving)
@@ -109,6 +112,7 @@ Elk commando drukt één JSON-object af op stdout (`"ok": true | false`).
 | `MTPROTO_STORE_THREADS` | `4` | Parallelle overdrachtsthreads |
 | `MTPROTO_STORE_PART_KB` | `512` | Grootte van het overdrachtsonderdeel, in KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (geen) | Optionele [age](https://age-encryption.org)-wachtwoordzin (symmetrisch: versleutelt en ontsleutelt) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (geen) | Leest de age-wachtwoordzin uit een bestand in plaats van de omgeving |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (geen) | age X25519-publieke sleutel(s) om naar te versleutelen (asymmetrisch) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (geen) | age X25519-geheime sleutel, of een pad daarnaartoe, om te ontsleutelen |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Time-out per bewerking, in seconden |

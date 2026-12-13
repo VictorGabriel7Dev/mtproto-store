@@ -30,6 +30,19 @@
 
 All notable changes to mtproto-store are documented here.
 
+## v1.4.0 - 2026-12-13
+
+Streaming transfers plus an audit pass (correctness, security, reliability). Backward-compatible: existing commands and JSON are unchanged; new fields and flags are additive.
+
+- **Streaming (`upload --stdin` / `download --stdout`).** Pipe an arbitrarily large object straight in from stdin or out to stdout, without staging the whole thing on disk (`tar -c . | mtproto-store upload --stdin --name x.tar`, and `download --ref <id> --stdout | tar -x`). The stream is chunked into a manifest plus part documents, the same on-wire shape as a split file. `--stdin` requires `--name`; `--stdin`/`--dir` and `--stdout`/`--out` are mutually exclusive. For `download --stdout` the payload is stdout and errors go to stderr with a non-zero exit.
+- **Honor the timeout knob on transfers.** `upload`/`download` now use `MTPROTO_STORE_TIMEOUT_SEC` instead of a fixed 30-minute deadline, so a large transfer on a slow link can be given the time it needs.
+- **Encryption hardening.** The caption no longer stores the plaintext sha256 (it was a known-plaintext confirmation oracle); integrity now rests on age's authenticated decryption plus the stored ciphertext sha256. New `MTPROTO_STORE_AGE_PASSPHRASE_FILE` reads the passphrase from a file instead of the environment.
+- **Safer temp and output files.** All temp files are created unique and `0600` via `os.CreateTemp` (no predictable-name symlink clobber, no world-readable plaintext); the encryption temp lives under the state staging directory, not the upload directory; created output directories are `0700`.
+- **Reliability.** Channel discovery paginates the full dialog list (no 100-dialog cap); an empty whole-object sha256 now fails the upload instead of storing an unverifiable object; a manifest is read into memory with a bound (no OOM on a tampered manifest); a mid-batch upload failure reports the items already stored, and an aborted split removes its orphan parts; `MTPROTO_STORE_PART_KB` / `MTPROTO_STORE_CHUNK_MB` are validated with a clear error; `2FA_REQUIRED` now exits non-zero like every other `ok:false`; stdout emits exactly one JSON object even if the session is lost right after a success.
+- **`version` command** (aliases `--version`, `-v`) prints the build version and commit, stamped at release build time.
+- **Contract fidelity.** `verify` of a manifest now returns the same `sha256`/`expected` shape as a single file (plus `parts`). Single-file caption metadata uses the `name` key (was `app`).
+- **CI / tooling.** Release binaries are UPX-compressed deterministically (mandatory, so `SHA256SUMS.txt` is reproducible across re-runs of a tag); the build stamps version/commit; the wiki-sync workflow no longer masks a real clone failure as an uninitialized wiki.
+
 ## v1.3.0 - 2026-12-09
 
 Major release: unlimited object size, integrity verification, opt-in encryption, reliability, and new management commands. Backward-compatible, existing commands and JSON are unchanged, new fields are additive.
@@ -37,7 +50,7 @@ Major release: unlimited object size, integrity verification, opt-in encryption,
 - **Unlimited object size (split + manifest).** A file larger than the per-file ceiling is split into part documents plus a manifest, download reassembles and verifies the parts and the whole. Tune with `MTPROTO_STORE_CHUNK_MB` (default 1900).
 - **Integrity verification.** A download verifies the stored `sha256` before publishing the file (atomic temp + rename, a mismatch fails with `ERR_VERIFY` and leaves no file). The new `verify` command re-checks a stored object without downloading it.
 - **Opt-in client-side encryption (age).** `MTPROTO_STORE_AGE_PASSPHRASE` (symmetric) or `MTPROTO_STORE_AGE_RECIPIENT` / `MTPROTO_STORE_AGE_IDENTITY` (X25519) encrypt payloads before upload and decrypt on download. Off by default (byte-identical). New `ERR_ENCRYPT` / `ERR_DECRYPT`.
-- **Reliability.** A FLOOD_WAIT middleware honors Telegram's rate limits and retries instead of aborting a bulk transfer. `list-remote` and channel discovery paginate the full history (no 100-item cap). Downloads are multi-threaded, `MTPROTO_STORE_THREADS` / `MTPROTO_STORE_PART_KB` / `MTPROTO_STORE_TIMEOUT_SEC` are tunable.
+- **Reliability.** A FLOOD_WAIT middleware honors Telegram's rate limits and retries instead of aborting a bulk transfer. `list-remote` and channel discovery paginate the full history (no 100-item cap). Single-object downloads are multi-threaded, `MTPROTO_STORE_THREADS` / `MTPROTO_STORE_PART_KB` / `MTPROTO_STORE_TIMEOUT_SEC` are tunable.
 - **New commands.** `verify`, `meta` (metadata without downloading), `usage` (object and byte totals).
 - **Correctness.** Non-zero exit status on any error, `bot-login` bad flags now return JSON instead of a silent exit, the `logs/` progress directory is created (the `--opid` feature previously only worked by accident) and progress files are `0600`, `delete` reports `affected` and cascades a split object's parts, `upload` includes dotfiles.
 - **Security.** Bumped `andybalholm/brotli` and `klauspost/compress` to patched versions (GO-2026-6888, GO-2026-6865), `govulncheck` runs clean and gates CI.

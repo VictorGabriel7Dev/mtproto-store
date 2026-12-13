@@ -88,12 +88,15 @@ Každý příkaz vytiskne jediný objekt JSON na stdout (`"ok": true | false`).
 | `check-auth` (alias `status`) | Nahlásit stav ověření |
 | `init-storage [--title <title>] [--channel-id <id>]` | Vytvořit nebo znovu použít soukromý kanál úložiště |
 | `upload --dir <path> [flags]` | Nahraje soubory z adresáře po částech |
+| `upload --stdin --name <name>` | Nahraje proud načtený ze stdin jako jediný objekt |
 | `download --ref <id> --out <path> [flags]` | Stáhnout uložený objekt (znovu složený a s ověřenou integritou) |
+| `download --ref <id> --stdout` | Zapíše uložený objekt na stdout (data na stdout, chyby na stderr) |
 | `verify --ref <id>` | Znovu ověřit sha256 uloženého objektu bez jeho stažení |
 | `delete --ref <id>[,<id>...]` | Smazat jednu nebo více uložených položek (i části rozděleného objektu) |
 | `list-remote` (alias `list-backups`) | Vypsat uložené položky |
 | `meta --ref <id>` | Zobrazit uložená metadata jedné položky bez stažení |
 | `usage` | Nahlásit, kolik objektů a bajtů je uloženo |
+| `version` (aliases `--version`, `-v`) | Vypíše verzi a commit sestavení |
 | `logout` | Zrušit místní relaci |
 
 ## Konfigurace (prostředí)
@@ -109,6 +112,7 @@ Každý příkaz vytiskne jediný objekt JSON na stdout (`"ok": true | false`).
 | `MTPROTO_STORE_THREADS` | `4` | Paralelní přenosová vlákna |
 | `MTPROTO_STORE_PART_KB` | `512` | Velikost přenosové části, v KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (žádné) | Volitelné heslo [age](https://age-encryption.org) (symetricky: šifruje i dešifruje) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (žádné) | Načte heslo age ze souboru místo z prostředí |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (žádné) | Veřejný klíč(e) age X25519, pro který se šifruje (asymetricky) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (žádné) | Tajný klíč age X25519 nebo cesta k němu pro dešifrování |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Časový limit na operaci, v sekundách |

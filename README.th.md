@@ -88,12 +88,15 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `check-auth` (alias `status`) | รายงานสถานะการยืนยันตัวตน |
 | `init-storage [--title <title>] [--channel-id <id>]` | สร้างหรือใช้ซ้ำแชนเนลจัดเก็บส่วนตัว |
 | `upload --dir <path> [flags]` | อัปโหลดไฟล์ในไดเรกทอรีเป็นชังก์ |
+| `upload --stdin --name <name>` | อัปโหลดสตรีมที่อ่านจาก stdin เป็นออบเจกต์เดียว |
 | `download --ref <id> --out <path> [flags]` | ดาวน์โหลดออบเจกต์ที่จัดเก็บไว้ (ประกอบกลับและตรวจสอบความถูกต้องแล้ว) |
+| `download --ref <id> --stdout` | เขียนออบเจกต์ที่จัดเก็บไว้ไปยัง stdout (เพย์โหลดไปยัง stdout ข้อผิดพลาดไปยัง stderr) |
 | `verify --ref <id>` | ตรวจสอบ sha256 ของออบเจกต์ที่จัดเก็บไว้ซ้ำโดยไม่ต้องดาวน์โหลด |
 | `delete --ref <id>[,<id>...]` | ลบรายการที่จัดเก็บไว้หนึ่งรายการขึ้นไป (รวมถึงชิ้นส่วนของออบเจกต์ที่ถูกแบ่งด้วย) |
 | `list-remote` (alias `list-backups`) | แสดงรายการที่จัดเก็บไว้ |
 | `meta --ref <id>` | แสดงเมทาดาทาที่จัดเก็บไว้ของรายการหนึ่งโดยไม่ต้องดาวน์โหลด |
 | `usage` | รายงานว่ามีออบเจกต์และไบต์จัดเก็บอยู่จำนวนเท่าใด |
+| `version` (aliases `--version`, `-v`) | พิมพ์เวอร์ชันและคอมมิตของบิลด์ |
 | `logout` | ยกเลิกเซสชันในเครื่อง |
 
 ## การกำหนดค่า (สภาพแวดล้อม)
@@ -109,6 +112,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `MTPROTO_STORE_THREADS` | `4` | จำนวนเธรดการถ่ายโอนแบบขนาน |
 | `MTPROTO_STORE_PART_KB` | `512` | ขนาดชิ้นส่วนการถ่ายโอน หน่วยเป็น KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (ไม่มี) | วลีรหัสผ่าน [age](https://age-encryption.org) ที่เลือกเปิดใช้ (สมมาตร: เข้ารหัสและถอดรหัส) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (ไม่มี) | อ่านพาสเฟรส age จากไฟล์แทนสภาพแวดล้อม |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (ไม่มี) | คีย์สาธารณะ age X25519 ที่จะเข้ารหัสไปหา (อสมมาตร) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (ไม่มี) | คีย์ลับ age X25519 หรือเส้นทางไปยังคีย์นั้น เพื่อถอดรหัส |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | เวลาหมดเขตต่อการดำเนินการ หน่วยเป็นวินาที |

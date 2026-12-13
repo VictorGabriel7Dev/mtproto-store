@@ -88,12 +88,15 @@ Cada comando imprime un único objeto JSON en stdout (`"ok": true | false`).
 | `check-auth` (alias `status`) | Informa el estado de autenticación |
 | `init-storage [--title <title>] [--channel-id <id>]` | Crea o reutiliza el canal de almacenamiento privado |
 | `upload --dir <path> [flags]` | Sube los archivos de un directorio como chunks |
+| `upload --stdin --name <name>` | Sube un flujo leído desde stdin como un único objeto |
 | `download --ref <id> --out <path> [flags]` | Descarga un objeto almacenado (reensamblado y verificado en integridad) |
+| `download --ref <id> --stdout` | Escribe un objeto almacenado en stdout (payload en stdout, errores en stderr) |
 | `verify --ref <id>` | Vuelve a comprobar el sha256 de un objeto almacenado sin descargarlo |
 | `delete --ref <id>[,<id>...]` | Elimina uno o más elementos almacenados (también las partes de un objeto dividido) |
 | `list-remote` (alias `list-backups`) | Lista los elementos almacenados |
 | `meta --ref <id>` | Muestra los metadatos almacenados de un elemento sin descargarlo |
 | `usage` | Informa cuántos objetos y bytes están almacenados |
+| `version` (aliases `--version`, `-v`) | Imprime la versión y el commit de la compilación |
 | `logout` | Descarta la sesión local |
 
 ## Configuración (entorno)
@@ -109,6 +112,7 @@ Cada comando imprime un único objeto JSON en stdout (`"ok": true | false`).
 | `MTPROTO_STORE_THREADS` | `4` | Hilos de transferencia paralelos |
 | `MTPROTO_STORE_PART_KB` | `512` | Tamaño de la parte de transferencia, en KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (ninguno) | Contraseña [age](https://age-encryption.org) opcional (simétrica: cifra y descifra) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (ninguno) | Lee la contraseña de age desde un archivo en vez del entorno |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (ninguno) | Clave(s) pública(s) X25519 de age para cifrar (asimétrica) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (ninguno) | Clave secreta X25519 de age, o una ruta a ella, para descifrar |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Timeout por operación, en segundos |

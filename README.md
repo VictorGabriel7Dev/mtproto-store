@@ -46,7 +46,8 @@ No Python, no bot API, no external runtime. A single static Go binary that logs 
 - Splits files **of any size** across multiple documents tied by a manifest, so the per-file ceiling never limits a single object, and parts are reassembled and integrity-checked on download.
 - Verifies integrity with a stored **sha256**, checked automatically on download, and a `verify` command re-checks a stored object without downloading it.
 - Optional **client-side encryption** with [age](https://age-encryption.org) (opt-in, off by default), keeping payloads private from the server.
-- Streams downloads back, lists stored items, resists FLOOD_WAIT throttling, and prints machine-readable JSON on stdout (non-zero exit on error) for easy scripting.
+- **Streams** an object straight in from stdin (`upload --stdin`) or out to stdout (`download --stdout`), so a producer or consumer can pipe arbitrarily large data through `tar` without staging it on disk.
+- Lists stored items, resists FLOOD_WAIT throttling, and prints machine-readable JSON on stdout (non-zero exit on error) for easy scripting.
 
 Built on [`gotd/td`](https://github.com/gotd/td) (pure-Go MTProto).
 
@@ -88,12 +89,15 @@ Every command prints a single JSON object to stdout (`"ok": true | false`).
 | `check-auth` (alias `status`) | Report authentication state |
 | `init-storage [--title <title>] [--channel-id <id>]` | Create or reuse the private storage channel |
 | `upload --dir <path> [flags]` | Upload the files in a directory as chunks |
+| `upload --stdin --name <name>` | Upload a stream read from stdin as a single object |
 | `download --ref <id> --out <path> [flags]` | Download a stored object (reassembled and integrity-verified) |
+| `download --ref <id> --stdout` | Write a stored object to stdout (payload to stdout, errors to stderr) |
 | `verify --ref <id>` | Re-check a stored object's sha256 without downloading it |
 | `delete --ref <id>[,<id>...]` | Delete one or more stored items (a split object's parts too) |
 | `list-remote` (alias `list-backups`) | List stored items |
 | `meta --ref <id>` | Show one item's stored metadata without downloading |
 | `usage` | Report how many objects and bytes are stored |
+| `version` (aliases `--version`, `-v`) | Print the build version and commit |
 | `logout` | Drop the local session |
 
 ## Configuration (environment)
@@ -109,11 +113,12 @@ Every command prints a single JSON object to stdout (`"ok": true | false`).
 | `MTPROTO_STORE_THREADS` | `4` | Parallel transfer threads |
 | `MTPROTO_STORE_PART_KB` | `512` | Transfer part size, in KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (none) | Opt-in [age](https://age-encryption.org) passphrase (symmetric: encrypts and decrypts) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (none) | Read the age passphrase from a file instead of the environment (keeps it out of `/proc/<pid>/environ`) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (none) | age X25519 public key(s) to encrypt to (asymmetric) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (none) | age X25519 secret key, or a path to one, to decrypt |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Per-operation timeout, in seconds |
 
-**Encryption note:** Telegram channels are not end-to-end encrypted. Set `MTPROTO_STORE_AGE_PASSPHRASE` (or a recipient) to store ciphertext, so the payload is then private from the server, though the caption metadata (name, sizes) is not. Keep the passphrase or key safe: without it, encrypted objects cannot be recovered.
+**Encryption note:** Telegram channels are not end-to-end encrypted. Set `MTPROTO_STORE_AGE_PASSPHRASE` (or `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, or a recipient) to store ciphertext, so the payload is then private from the server, though the caption metadata (original name and sizes) is not. age is an authenticated format, so a wrong key or any tampering fails decryption rather than yielding bad bytes, and no separate plaintext digest is stored. Keep the passphrase or key safe: without it, encrypted objects cannot be recovered.
 
 **Terms of Service note:** the built-in defaults emulate the official Telegram Desktop client. For your own deployments, obtain and set your own `api_id` / `api_hash` at <https://my.telegram.org> and review Telegram's Terms of Service. You are responsible for how you use your account.
 

@@ -88,12 +88,15 @@ Każde polecenie wypisuje pojedynczy obiekt JSON na stdout (`"ok": true | false`
 | `check-auth` (alias `status`) | Zgłoś stan uwierzytelnienia |
 | `init-storage [--title <title>] [--channel-id <id>]` | Utwórz lub ponownie wykorzystaj prywatny kanał magazynu |
 | `upload --dir <path> [flags]` | Przesyła pliki z katalogu we fragmentach |
+| `upload --stdin --name <name>` | Przesyła strumień odczytany ze stdin jako pojedynczy obiekt |
 | `download --ref <id> --out <path> [flags]` | Pobierz przechowywany obiekt (ponownie złożony i ze sprawdzoną integralnością) |
+| `download --ref <id> --stdout` | Zapisuje przechowywany obiekt do stdout (dane do stdout, błędy do stderr) |
 | `verify --ref <id>` | Ponownie sprawdź sha256 przechowywanego obiektu bez jego pobierania |
 | `delete --ref <id>[,<id>...]` | Usuń jeden lub więcej przechowywanych elementów (także części podzielonego obiektu) |
 | `list-remote` (alias `list-backups`) | Wyświetl listę przechowywanych elementów |
 | `meta --ref <id>` | Pokaż przechowywane metadane jednego elementu bez pobierania |
 | `usage` | Zgłoś, ile obiektów i bajtów jest przechowywanych |
+| `version` (aliases `--version`, `-v`) | Wypisuje wersję i commit kompilacji |
 | `logout` | Usuń lokalną sesję |
 
 ## Konfiguracja (środowisko)
@@ -109,6 +112,7 @@ Każde polecenie wypisuje pojedynczy obiekt JSON na stdout (`"ok": true | false`
 | `MTPROTO_STORE_THREADS` | `4` | Równoległe wątki transferu |
 | `MTPROTO_STORE_PART_KB` | `512` | Rozmiar części transferu, w KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (brak) | Opcjonalne hasło [age](https://age-encryption.org) (symetrycznie: szyfruje i odszyfrowuje) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (brak) | Czyta hasło age z pliku zamiast ze środowiska |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (brak) | Klucz(e) publiczny age X25519, do którego szyfrować (asymetrycznie) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (brak) | Klucz tajny age X25519 lub ścieżka do niego, do odszyfrowania |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Limit czasu na operację, w sekundach |

@@ -88,12 +88,15 @@ Mỗi lệnh in ra một đối tượng JSON duy nhất ra stdout (`"ok": true 
 | `check-auth` (alias `status`) | Báo cáo trạng thái xác thực |
 | `init-storage [--title <title>] [--channel-id <id>]` | Tạo hoặc tái sử dụng kênh lưu trữ riêng tư |
 | `upload --dir <path> [flags]` | Tải lên các tệp trong một thư mục theo từng phần |
+| `upload --stdin --name <name>` | Tải lên một luồng đọc từ stdin dưới dạng một đối tượng duy nhất |
 | `download --ref <id> --out <path> [flags]` | Tải xuống một đối tượng đã lưu (được ghép lại và xác minh tính toàn vẹn) |
+| `download --ref <id> --stdout` | Ghi một đối tượng đã lưu ra stdout (dữ liệu ra stdout, lỗi ra stderr) |
 | `verify --ref <id>` | Kiểm tra lại sha256 của một đối tượng đã lưu mà không tải xuống |
 | `delete --ref <id>[,<id>...]` | Xóa một hoặc nhiều mục đã lưu (bao gồm cả các phần của một đối tượng bị chia nhỏ) |
 | `list-remote` (alias `list-backups`) | Liệt kê các mục đã lưu |
 | `meta --ref <id>` | Hiển thị siêu dữ liệu đã lưu của một mục mà không tải xuống |
 | `usage` | Báo cáo có bao nhiêu đối tượng và byte đang được lưu trữ |
+| `version` (aliases `--version`, `-v`) | In phiên bản và commit của bản dựng |
 | `logout` | Hủy phiên cục bộ |
 
 ## Cấu hình (môi trường)
@@ -109,6 +112,7 @@ Mỗi lệnh in ra một đối tượng JSON duy nhất ra stdout (`"ok": true 
 | `MTPROTO_STORE_THREADS` | `4` | Số luồng truyền song song |
 | `MTPROTO_STORE_PART_KB` | `512` | Kích thước phần truyền, tính bằng KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (không có) | Cụm mật khẩu [age](https://age-encryption.org) tùy chọn (đối xứng: mã hóa và giải mã) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (không có) | Đọc cụm mật khẩu age từ một tệp thay vì môi trường |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (không có) | (Các) khóa công khai age X25519 để mã hóa tới (bất đối xứng) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (không có) | Khóa bí mật age X25519, hoặc đường dẫn tới nó, để giải mã |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Thời gian chờ mỗi thao tác, tính bằng giây |

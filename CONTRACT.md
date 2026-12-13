@@ -33,9 +33,9 @@
 ## General shape
 
 - One subcommand per invocation: `mtproto-store <command> [flags]`.
-- Every command prints **exactly one JSON object** to **stdout**, always with a boolean `ok`.
-- On failure the object is `{ "ok": false, "code": "ERR_...", "message": "<human text>" }`. On success `ok` is `true` and the command-specific fields below are present.
-- Logs and diagnostics, if any, go to **stderr**; stdout is reserved for the single JSON result, so a caller can parse stdout directly.
+- Every command prints **exactly one JSON object** to **stdout**, always with a boolean `ok`. The sole exception is `download --stdout`, whose stdout is the object's raw bytes; there the JSON error (on failure) goes to stderr.
+- On failure the object is `{ "ok": false, "code": "ERR_...", "message": "<human text>" }`. On success `ok` is `true` and the command-specific fields below are present. A non-zero process exit accompanies every `ok:false`.
+- Logs and diagnostics, if any, go to **stderr**; stdout is reserved for the single JSON result (or, for `download --stdout`, the payload), so a caller can parse stdout directly.
 - Flags accept both `--flag value` and `--flag=value` (and the single-dash `-flag` forms). `--dest` defaults to `telegram`.
 - State (session, destination config, staging, progress) lives under `$MTPROTO_STORE_STATE` (see README).
 
@@ -74,18 +74,29 @@ Resolves the private storage channel, in this order: (1) `--channel-id` pins a s
 ### `upload --dir <path> [--dest telegram] [--opid <id>]`
 Uploads every file in the directory `<path>` as chunked documents into the storage channel. `--opid`, if given, makes the command write progress to `logs/progress-<opid>.json` (percent/phase), so a host can poll a long transfer.
 If `MTPROTO_STORE_LABEL` is set, its value is stored as `label` in each uploaded item's caption metadata (the `meta` that `list-remote` returns), so a host can attach a human-readable name without putting it in the file name. Unset: no `label` key, exactly as before.
-A file larger than the per-file ceiling (`MTPROTO_STORE_CHUNK_MB`, default 1900 MiB) is split into part documents plus a manifest document; the manifest's `message_id` is the handle, and its `uploaded` entry carries `"parts": <int>`. Optional client-side encryption is opt-in (off by default, byte-identical): set `MTPROTO_STORE_AGE_PASSPHRASE` (symmetric) or `MTPROTO_STORE_AGE_RECIPIENT` (age X25519 public key) to store ciphertext; the caption records `encrypted:true` and the plaintext sha256/size. See README for the full environment table.
+A file larger than the per-file ceiling (`MTPROTO_STORE_CHUNK_MB`, default 1900 MiB) is split into part documents plus a manifest document; the manifest's `message_id` is the handle, and its `uploaded` entry carries `"parts": <int>`. Optional client-side encryption is opt-in (off by default, byte-identical): set `MTPROTO_STORE_AGE_PASSPHRASE` (symmetric) or `MTPROTO_STORE_AGE_RECIPIENT` (age X25519 public key) to store ciphertext; the caption records `encrypted:true` and the plaintext size (`plain_size`). No plaintext digest is stored (age is authenticated, so decryption fails closed on tampering; a cleartext plaintext hash would be a confirmation oracle). `size` is the stored (ciphertext, when encrypted) byte count. See README for the full environment table.
 - **Success:** `{ "ok": true, "uploaded": [ { "name": "<file>", "size": <bytes>, "sha256": "<hex>", "message_id": <int>, "encrypted": <bool>, "parts"?: <int> }, … ] }` (empty `[]` if the directory held no regular files)
+- **Partial failure:** `{ "ok": false, "code": "ERR_UPLOAD"|"ERR_ENCRYPT", "message": "…", "uploaded": [ … ] }` carries the items that already landed, so a host can reconcile the partial batch.
 - **Errors:** `ERR_INVALID_ARGS`, `ERR_NO_FILES`, `ERR_NOT_AUTH`, `ERR_ENCRYPT`, `ERR_UPLOAD`, `ERR_CLIENT`
 
+### `upload --stdin --name <name> [--dest telegram] [--opid <id>]`
+Streaming variant: stores whatever arrives on **stdin** as a single object, so a producer can pipe an arbitrarily large stream in without staging the whole thing on disk (e.g. `tar -c . | mtproto-store upload --stdin --name backup.tar`). The stream is chunked at `MTPROTO_STORE_CHUNK_MB` into a manifest plus part documents, the same on-wire shape as a split file, so `download`/`verify`/`delete` treat it identically. `--stdin` and `--dir` are mutually exclusive, and `--name` is required. Encryption (as above) is honored by piping stdin through age before chunking.
+- **Success:** `{ "ok": true, "message_id": <int>, "name": "<name>", "size": <bytes>, "parts": <int>, "encrypted": <bool> }` (`message_id` is the manifest handle; `size` is the stored byte count)
+- **Errors:** `ERR_INVALID_ARGS`, `ERR_NOT_AUTH`, `ERR_ENCRYPT`, `ERR_UPLOAD`, `ERR_CLIENT`
+
 ### `download --ref <message_id> --out <path> [--dest telegram] [--opid <id>]`
-Downloads a stored document (identified by its `message_id`, as returned by `list-remote`/`upload`) to `--out`. The download is atomic: bytes land in a temp file and are renamed onto `--out` only after the transfer completes, and when the caption carries a `sha256` it is verified before the file is published (a mismatch fails with `ERR_VERIFY` and leaves no file). A manifest ref reassembles its parts, verifying each part and the whole. An encrypted object is decrypted onto `--out` (needs `MTPROTO_STORE_AGE_PASSPHRASE` or `MTPROTO_STORE_AGE_IDENTITY`); its plaintext sha256 is verified after decryption.
+Downloads a stored document (identified by its `message_id`, as returned by `list-remote`/`upload`) to `--out`. The download is atomic: bytes land in a unique temp file and are renamed onto `--out` only after the transfer completes, and when the caption carries a `sha256` it is verified before the file is published (a mismatch fails with `ERR_VERIFY` and leaves no file). A manifest ref reassembles its parts, verifying each part and the whole. An encrypted object is decrypted onto `--out` (needs `MTPROTO_STORE_AGE_PASSPHRASE` or `MTPROTO_STORE_AGE_IDENTITY`); age authenticates the ciphertext, so a wrong key or any tampering fails with `ERR_DECRYPT`. Output files and the temps are created `0600`.
 - **Success:** `{ "ok": true, "file": "<out path>", "size": <bytes>, "verified": <bool>, "sha256": "<hex>", "decrypted"?: <bool>, "parts"?: <int> }`
 - **Errors:** `ERR_INVALID_ARGS`, `ERR_INVALID_REF`, `ERR_NOT_AUTH`, `ERR_DOWNLOAD`, `ERR_VERIFY`, `ERR_DECRYPT`, `ERR_CLIENT`
 
+### `download --ref <message_id> --stdout [--dest telegram] [--opid <id>]`
+Streaming variant: writes the stored object straight to **stdout** (reassembling and decrypting on the fly, no temp file), so a consumer can pipe it into `tar`/extract without staging it on disk. `--stdout` and `--out` are mutually exclusive. Because stdout carries the payload, this mode is the one exception to the stdout-is-JSON rule: **on success it writes raw bytes and prints no JSON**, and on failure the JSON error object goes to **stderr** with a non-zero exit. Part and whole-object sha256 are verified as the stream is produced; a late mismatch surfaces after some bytes have already been written, so a non-zero exit means "discard what you read".
+- **Success:** the object's bytes on stdout, exit 0, no JSON.
+- **Errors (on stderr, non-zero exit):** `ERR_INVALID_ARGS`, `ERR_INVALID_REF`, `ERR_NOT_AUTH`, `ERR_DOWNLOAD`, `ERR_VERIFY`, `ERR_DECRYPT`, `ERR_CLIENT`
+
 ### `verify --ref <message_id> [--dest telegram]`
-Streams a stored document into a hasher and compares the result with the `sha256` recorded in its caption, without writing the file to disk. Detects corruption or tampering of a stored object.
-- **Success:** `{ "ok": true, "verified": <bool>, "sha256": "<hex>", "expected": "<hex>", "size": <bytes> }` (`verified: false` with a `message` when there is no stored sha256 to check against)
+Streams a stored document into a hasher and compares the result with the `sha256` recorded in its caption, without writing the file to disk. Detects corruption or tampering of a stored object. A manifest ref reassembles and re-hashes its parts and the whole; its result adds `"parts": <int>`.
+- **Success:** `{ "ok": true, "verified": <bool>, "sha256": "<hex>", "expected": "<hex>", "size": <bytes>, "parts"?: <int> }` (`verified: false` with a `message` when there is no stored sha256 to check against)
 - **Errors:** `ERR_INVALID_ARGS`, `ERR_INVALID_REF`, `ERR_NOT_AUTH`, `ERR_VERIFY`, `ERR_CLIENT`
 
 ### `delete --ref <message_id>[,<id>...] [--dest telegram]`
@@ -111,6 +122,10 @@ Reports how many objects and bytes the storage channel holds (walks the full pag
 ### `logout`
 Drops the local session.
 - **Success:** `{ "ok": true }`
+
+### `version` (aliases `--version`, `-v`)
+Prints the build version and commit, stamped at build time (`dev`/`none` for a plain `go build`). Works without a session.
+- **Success:** `{ "ok": true, "version": "<tag>", "commit": "<short-sha>" }`
 
 ## Error codes
 

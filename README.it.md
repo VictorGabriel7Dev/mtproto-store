@@ -88,12 +88,15 @@ Ogni comando stampa un singolo oggetto JSON su stdout (`"ok": true | false`).
 | `check-auth` (alias `status`) | Riporta lo stato di autenticazione |
 | `init-storage [--title <title>] [--channel-id <id>]` | Crea o riutilizza il canale di archiviazione privato |
 | `upload --dir <path> [flags]` | Carica i file di una directory come chunk |
+| `upload --stdin --name <name>` | Carica un flusso letto da stdin come un singolo oggetto |
 | `download --ref <id> --out <path> [flags]` | Scarica un oggetto archiviato (riassemblato e verificato nell'integrità) |
+| `download --ref <id> --stdout` | Scrive un oggetto archiviato su stdout (payload su stdout, errori su stderr) |
 | `verify --ref <id>` | Ricontrolla lo sha256 di un oggetto archiviato senza scaricarlo |
 | `delete --ref <id>[,<id>...]` | Elimina uno o più elementi archiviati (anche le parti di un oggetto diviso) |
 | `list-remote` (alias `list-backups`) | Elenca gli elementi archiviati |
 | `meta --ref <id>` | Mostra i metadati archiviati di un elemento senza scaricarlo |
 | `usage` | Riporta quanti oggetti e byte sono archiviati |
+| `version` (aliases `--version`, `-v`) | Stampa la versione e il commit della build |
 | `logout` | Scarta la sessione locale |
 
 ## Configurazione (ambiente)
@@ -109,6 +112,7 @@ Ogni comando stampa un singolo oggetto JSON su stdout (`"ok": true | false`).
 | `MTPROTO_STORE_THREADS` | `4` | Thread di trasferimento paralleli |
 | `MTPROTO_STORE_PART_KB` | `512` | Dimensione della parte di trasferimento, in KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (nessuno) | Password [age](https://age-encryption.org) opzionale (simmetrica: cifra e decifra) |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (nessuno) | Legge la password age da un file invece che dall'ambiente |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (nessuno) | Chiave(i) pubblica(e) X25519 di age verso cui cifrare (asimmetrica) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (nessuno) | Chiave segreta X25519 di age, o un percorso a essa, per decifrare |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Timeout per operazione, in secondi |
