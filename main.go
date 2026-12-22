@@ -1171,6 +1171,9 @@ func cmdUploadStream(destID, name, opid string) {
 		var src io.Reader = os.Stdin
 		encrypted := false
 		plainSize := func() int64 { return 0 }
+		var encPr *io.PipeReader // non-nil when encrypting: lets us unblock the age goroutine
+		var encErr error         // the age-side error, preferred (ERR_ENCRYPT) over a wrapped read error
+		encDone := make(chan struct{})
 		if ageEncryptEnabled() {
 			recs, rErr := ageRecipients()
 			if rErr != nil {
@@ -1178,18 +1181,25 @@ func cmdUploadStream(destID, name, opid string) {
 			}
 			cr := &countingReader{r: os.Stdin}
 			pr, pw := io.Pipe()
+			encPr = pr
 			go func() {
+				defer close(encDone)
 				w, wErr := age.Encrypt(pw, recs...)
 				if wErr != nil {
+					encErr = wErr
 					_ = pw.CloseWithError(wErr)
 					return
 				}
 				if _, cErr := io.Copy(w, cr); cErr != nil {
+					encErr = cErr
 					_ = w.Close()
 					_ = pw.CloseWithError(cErr)
 					return
 				}
-				_ = pw.CloseWithError(w.Close())
+				if clErr := w.Close(); clErr != nil { // flush the age footer
+					encErr = clErr
+				}
+				_ = pw.CloseWithError(encErr) // nil => normal EOF close
 			}()
 			src = pr
 			encrypted = true
@@ -1198,6 +1208,15 @@ func cmdUploadStream(destID, name, opid string) {
 
 		manifestID, parts, size, upErr := uploadStream(ctx, api, u, peer, src, name, uploadLabel(), opid, encrypted, plainSize)
 		if upErr != nil {
+			if encPr != nil {
+				// Unblock the age goroutine (may be stuck in pw.Write after the reader
+				// stopped), then prefer the real encryption error if that was the cause.
+				_ = encPr.CloseWithError(upErr)
+				<-encDone
+				if encErr != nil {
+					return fail("ERR_ENCRYPT", encErr)
+				}
+			}
 			return fail("ERR_UPLOAD", upErr)
 		}
 		updateProgress(opid, "telegram: upload complete", "", 100)
@@ -1513,6 +1532,11 @@ func cmdDownloadStream(destID, ref, opid string) {
 				return fail("ERR_DECRYPT", dErr)
 			}
 			_, cErr := io.Copy(os.Stdout, r)
+			if cErr != nil {
+				// Unblock the producer (stuck in pw.Write once age stopped draining)
+				// so <-done cannot hang forever on a non-SIGPIPE stdout write error.
+				_ = pr.CloseWithError(cErr)
+			}
 			<-done
 			if produceErr != nil {
 				return produceErr

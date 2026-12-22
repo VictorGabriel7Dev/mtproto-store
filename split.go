@@ -35,6 +35,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 
 	"github.com/gotd/td/telegram/downloader"
 	"github.com/gotd/td/telegram/uploader"
@@ -169,7 +170,12 @@ func uploadLargeFile(ctx context.Context, api *tg.Client, u *uploader.Uploader, 
 	if ch, ok := peer.(*tg.InputPeerChannel); ok {
 		defer func() {
 			if err != nil && len(posted) > 0 {
-				_, _ = api.ChannelsDeleteMessages(ctx, &tg.ChannelsDeleteMessagesRequest{
+				// Detach from ctx: the dominant failure is ctx deadline/cancel on a
+				// large/slow upload, and reusing the dead ctx would make this cleanup a
+				// silent no-op, leaking the orphan parts it exists to remove.
+				cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+				defer cancel()
+				_, _ = api.ChannelsDeleteMessages(cctx, &tg.ChannelsDeleteMessagesRequest{
 					Channel: &tg.InputChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash},
 					ID:      posted,
 				})
@@ -291,7 +297,12 @@ func uploadStream(ctx context.Context, api *tg.Client, u *uploader.Uploader, pee
 	if ch, ok := peer.(*tg.InputPeerChannel); ok {
 		defer func() {
 			if err != nil && len(posted) > 0 {
-				_, _ = api.ChannelsDeleteMessages(ctx, &tg.ChannelsDeleteMessagesRequest{
+				// Detach from ctx: the dominant failure is ctx deadline/cancel on a
+				// large/slow upload, and reusing the dead ctx would make this cleanup a
+				// silent no-op, leaking the orphan parts it exists to remove.
+				cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+				defer cancel()
+				_, _ = api.ChannelsDeleteMessages(cctx, &tg.ChannelsDeleteMessagesRequest{
 					Channel: &tg.InputChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash},
 					ID:      posted,
 				})

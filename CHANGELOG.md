@@ -30,6 +30,14 @@
 
 All notable changes to mtproto-store are documented here.
 
+## v1.4.1 - 2026-12-22
+
+Hardening of the v1.4.0 streaming paths. Bug fixes only, no contract or behavior change.
+
+- **`download --stdout` no longer hangs on a stdout write error.** When decrypting to stdout, a non-SIGPIPE write failure (for example a full disk) now unblocks the internal pipe and exits with an error instead of hanging forever.
+- **An aborted large upload cleans up its orphan parts even on a timeout.** The orphan-part rollback now runs on a detached context, so a deadline (the common large or slow-upload failure) no longer leaves the already-posted part documents behind.
+- **`upload --stdin` reports `ERR_ENCRYPT` for an encryption failure** (previously a mislabeled `ERR_UPLOAD`), and the encrypt worker no longer lingers when an upload aborts.
+
 ## v1.4.0 - 2026-12-13
 
 Streaming transfers plus an audit pass (correctness, security, reliability). Backward-compatible: existing commands and JSON are unchanged, and new fields and flags are additive.
