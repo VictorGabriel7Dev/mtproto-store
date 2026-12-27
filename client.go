@@ -25,9 +25,13 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/gotd/td/bin"
@@ -54,6 +58,79 @@ func cfgThreads() int  { return envInt("MTPROTO_STORE_THREADS", 4) }
 func cfgPartSize() int { return envInt("MTPROTO_STORE_PART_KB", 512) * 1024 }
 func cfgOpTimeout() time.Duration {
 	return time.Duration(envInt("MTPROTO_STORE_TIMEOUT_SEC", 1800)) * time.Second
+}
+
+// An upload that hits its deadline still has to delete the parts it already posted.
+// rollbackTimeout bounds that cleanup and rollbackGrace, a little longer, is how far
+// the connection outlives the operation deadline so the cleanup can be delivered.
+const (
+	rollbackTimeout = 30 * time.Second
+	rollbackGrace   = 45 * time.Second
+)
+
+// runTransfer connects and runs f until it returns, the operation timeout passes or the
+// host asks the process to stop (SIGTERM or Ctrl+C). The last two only cancel f's
+// context: the connection stays up for rollbackGrace more, since client.Run tears the
+// transport down as soon as its own context ends and f would have nothing left to clean
+// up with. A second signal terminates the process immediately.
+func runTransfer(parent context.Context, client *telegram.Client, timeout time.Duration, f func(ctx context.Context) error) error {
+	deadline := time.Now().Add(timeout)
+	connCtx, cancel := context.WithDeadline(parent, deadline.Add(rollbackGrace))
+	defer cancel()
+	sigCtx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	var started atomic.Bool
+	defer context.AfterFunc(sigCtx, func() {
+		stop() // back to the default action for the next signal
+		if !started.Load() {
+			cancel() // still connecting: nothing was uploaded, so just leave
+		}
+	})()
+
+	var opErr error
+	err := client.Run(connCtx, func(ctx context.Context) error {
+		started.Store(true)
+		opCtx, opCancel := context.WithDeadline(ctx, deadline)
+		defer opCancel()
+		defer context.AfterFunc(sigCtx, opCancel)()
+		opErr = f(opCtx)
+		return opErr
+	})
+	// client.Run reports a cancellation as nil; a stopped transfer is still a failure.
+	if err == nil {
+		err = opErr
+	}
+	if err == nil && !started.Load() {
+		err = sigCtx.Err()
+	}
+	return err
+}
+
+// ctxReader fails with the context's error once it is done, so hashing or encrypting a
+// large local file stops promptly.
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
+}
+
+// interruptible also unblocks a Read already waiting on r (a stalled producer on stdin)
+// when ctx ends. The abandoned read is left to the process exit.
+func interruptible(ctx context.Context, r io.Reader) (io.Reader, func()) {
+	pr, pw := io.Pipe()
+	go func() {
+		_, err := io.Copy(pw, r)
+		_ = pw.CloseWithError(err) // nil => plain EOF
+	}()
+	stop := context.AfterFunc(ctx, func() { _ = pw.CloseWithError(context.Cause(ctx)) })
+	return pr, func() { stop(); _ = pr.Close() }
 }
 
 // validateTransferConfig fails fast with a clear message when the tunable transfer

@@ -39,7 +39,9 @@ Relate de forma privada por qualquer um dos contatos abaixo. Por favor, não abr
 ## Notas de tratamento
 
 - O arquivo de sessão local é uma credencial sensível: qualquer pessoa que consiga lê-lo controla a conta, sem pedido de senha ou 2FA. Trate uma sessão vazada como um comprometimento total da conta e saia (logout) para invalidá-la.
-- Os canais do Telegram não são criptografados de ponta a ponta. A criptografia opcional do age protege o conteúdo contra o servidor, mas os metadados da legenda (nome, tamanhos) não são criptografados.
+- Os canais do Telegram não são criptografados de ponta a ponta. A criptografia opcional do age protege o conteúdo contra o servidor, mas os metadados da legenda (nome, tamanhos) não são criptografados. O age é autenticado, então adulterar o texto cifrado armazenado faz a descriptografia falhar em vez de gerar um texto incorreto. Nenhum hash do texto original é guardado na legenda.
+- A integridade de um objeto **não criptografado** depende do `sha256` registrado na legenda, que qualquer pessoa com permissão de postar no canal também poderia escrever. Isso é adequado ao modelo previsto (um canal privado que só você controla). Se o canal for compartilhado, confie na criptografia do age (na autenticação dela) e não no sha256 da legenda, e considere os nomes e tamanhos dos objetos visíveis a todos os membros do canal.
+- Uma senha ou identidade passada por `MTPROTO_STORE_AGE_PASSPHRASE` / `MTPROTO_STORE_AGE_IDENTITY` pode ser lida no ambiente do processo (`/proc/<pid>/environ`) por quem conseguir inspecioná-lo. Em uma máquina compartilhada, prefira `MTPROTO_STORE_AGE_PASSPHRASE_FILE` ou um arquivo de identidade.
 
 ## Contatos
 

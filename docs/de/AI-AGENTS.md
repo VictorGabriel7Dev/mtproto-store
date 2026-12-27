@@ -32,7 +32,7 @@ mtproto-store ist dafür gebaut, von Skripten und Agenten gesteuert zu werden, n
 
 ## Der Vertrag in einem Absatz
 
-Jeder Befehl gibt genau ein JSON-Objekt auf stdout aus und nichts anderes. Das Objekt trägt immer einen booleschen Wert `ok`. Bei Erfolg ist `ok` `true` und die befehlsspezifischen Felder sind vorhanden. Bei Fehlschlag ist `ok` `false`, ein stabiler `error`-Code und eine menschliche `message` werden gesetzt, und der Prozess endet mit einem Exit-Code ungleich null. Parse stdout als JSON, verzweige anhand von `ok`, und scrape niemals menschlichen Text.
+Jeder Befehl gibt genau ein JSON-Objekt auf stdout aus und nichts anderes. Das Objekt trägt immer einen booleschen Wert `ok`. Bei Erfolg ist `ok` `true` und die befehlsspezifischen Felder sind vorhanden. Bei Fehlschlag ist `ok` `false`, ein stabiler `code`-Code und eine menschliche `message` werden gesetzt, und der Prozess endet mit einem Exit-Code ungleich null. Parse stdout als JSON, verzweige anhand von `ok`, und scrape niemals menschlichen Text. Die einzige Ausnahme ist `download --stdout`: Es schreibt die Bytes des Objekts nach stdout, gibt bei Erfolg kein JSON aus und sendet das Fehlerobjekt an stderr.
 
 ## Sichere Steuerung
 

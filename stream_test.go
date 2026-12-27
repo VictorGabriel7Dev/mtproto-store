@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"math/rand"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -84,4 +86,17 @@ func TestStreamChunkingOffline(t *testing.T) {
 func sha256sum(b []byte) []byte {
 	h := sha256.Sum256(b)
 	return h[:]
+}
+
+// TestUploadStreamRefusesEmpty: an empty stream is refused before any request is made.
+func TestUploadStreamRefusesEmpty(t *testing.T) {
+	t.Setenv("MTPROTO_STORE_STATE", t.TempDir())
+	_, _, _, err := uploadStream(t.Context(), nil, nil, nil, bytes.NewReader(nil), "x", "", "", false, nil)
+	if !errors.Is(err, errEmptyObject) {
+		t.Fatalf("got %v", err)
+	}
+	left, _ := filepath.Glob(filepath.Join(getStateDir(), "staging", "*"))
+	if len(left) != 0 {
+		t.Fatalf("temp left behind: %v", left)
+	}
 }

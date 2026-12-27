@@ -30,6 +30,33 @@
 
 All notable changes to mtproto-store are documented here.
 
+## v1.4.2 - 2026-12-27
+
+Bug fixes across the whole tool, including one that affects encryption. It also corrects three v1.4.1 fixes that did not hold up. Commands, flags and JSON shapes are unchanged. Some failures now carry a more precise error code.
+
+**Security**
+
+- **A passphrase file that cannot be read no longer turns encryption off.** With `MTPROTO_STORE_AGE_PASSPHRASE_FILE` pointing at a missing or empty file, the upload was stored unencrypted without any warning. It now fails with `ERR_ENCRYPT` and stores nothing. If you rely on the passphrase file, check that earlier uploads carry `"encrypted": true` in `list-remote`.
+
+**Reliability**
+
+- **An upload that times out now really removes its orphan parts.** v1.4.1 detached the cleanup from the deadline, but the connection itself closed at that same deadline, so the delete never reached the server. The connection now outlives the operation by up to 45 seconds, only to finish that cleanup. Covered by a test against an in-memory MTProto server.
+- **A stopped upload cleans up after itself.** SIGTERM or Ctrl+C now cancels the upload, deletes the parts already posted, removes the temp files and exits non-zero with the usual JSON error. A second signal terminates at once.
+- **`upload --stdin` honors the timeout while waiting for data.** A producer that stayed open without writing kept the command waiting forever.
+- **`download`, `verify` and `usage` stop cleanly and keep their own error code.** A timeout was reported as `ERR_CLIENT`, and SIGTERM killed the process and left its temp file in the output directory. Both now end with the command's code (`ERR_DOWNLOAD`, `ERR_VERIFY`, `ERR_LIST`) and no leftover file.
+- **`list-remote` and `usage` walk the history until an empty page.** A short page before the end no longer cuts the listing.
+- **Deletes are sent in batches of 100 ids**, so an object split into more parts than one request takes can be removed. Parts go before the manifest, so a failed delete can be retried.
+- **`delete` refuses to remove a manifest whose part list it could not fetch** (`ERR_DELETE`), since that would leave the parts behind with nothing pointing at them. Run it again.
+- **An empty file or an empty stdin is refused up front** with a clear `ERR_UPLOAD`, before anything is sent. Telegram's upload API takes at least one part per document, so an empty one could only be rejected later by the server, for `upload --dir` after the earlier files had gone up. With encryption on nothing changes, since the ciphertext is never empty.
+- **The progress file is replaced atomically**, so a host polling it never reads a half-written file.
+
+**Error reporting**
+
+- **`upload --stdin` reports the right error code.** With encryption on, a network failure was reported as `ERR_ENCRYPT`. It is `ERR_UPLOAD` again, and `ERR_ENCRYPT` is kept for a real encryption failure.
+- **`download --stdout` reports `ERR_DECRYPT` for a wrong key or tampered data** (it was reported as `ERR_DOWNLOAD`).
+- **`check-auth` reports an unreachable server as `ERR_CLIENT`.** It used to answer `"is_auth": false`, which reads as a logged-out session.
+- **`download` without `--out` fails at once with `ERR_INVALID_ARGS`**, before any transfer.
+
 ## v1.4.1 - 2026-12-22
 
 Hardening of the v1.4.0 streaming paths. Bug fixes only, no contract or behavior change.

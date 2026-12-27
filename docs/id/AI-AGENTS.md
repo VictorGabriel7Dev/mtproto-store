@@ -32,7 +32,7 @@ mtproto-store dibangun untuk digerakkan oleh skrip dan agen, bukan hanya manusia
 
 ## Kontrak dalam satu paragraf
 
-Setiap perintah mencetak tepat satu objek JSON ke stdout dan tidak ada yang lain. Objek itu selalu membawa boolean `ok`. Saat berhasil `ok` bernilai `true` dan bidang-bidang khusus perintah hadir. Saat gagal `ok` bernilai `false`, kode `error` yang stabil dan `message` untuk manusia disetel, serta proses keluar dengan kode bukan nol. Uraikan stdout sebagai JSON, bercabanglah berdasarkan `ok`, dan jangan pernah mengais teks manusia.
+Setiap perintah mencetak tepat satu objek JSON ke stdout dan tidak ada yang lain. Objek itu selalu membawa boolean `ok`. Saat berhasil `ok` bernilai `true` dan bidang-bidang khusus perintah hadir. Saat gagal `ok` bernilai `false`, kode `code` yang stabil dan `message` untuk manusia disetel, serta proses keluar dengan kode bukan nol. Uraikan stdout sebagai JSON, bercabanglah berdasarkan `ok`, dan jangan pernah mengais teks manusia. Satu-satunya pengecualian adalah `download --stdout`: perintah ini menulis byte objek ke stdout, tidak mencetak JSON saat berhasil, dan mengirim objek galat ke stderr.
 
 ## Menggerakkannya dengan aman
 

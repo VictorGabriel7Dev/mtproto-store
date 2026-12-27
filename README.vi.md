@@ -46,7 +46,8 @@ Không Python, không bot API, không môi trường chạy bên ngoài. Một t
 - Chia nhỏ các tệp **có kích thước bất kỳ** thành nhiều tài liệu được liên kết bằng một manifest, nên giới hạn trên mỗi tệp không bao giờ hạn chế một đối tượng đơn lẻ, và các phần được ghép lại và kiểm tra tính toàn vẹn khi tải xuống.
 - Xác minh tính toàn vẹn bằng một **sha256** đã lưu, được kiểm tra tự động khi tải xuống, và lệnh `verify` kiểm tra lại một đối tượng đã lưu mà không tải xuống.
 - **Mã hóa phía máy khách** tùy chọn bằng [age](https://age-encryption.org) (chọn tham gia, mặc định tắt), giữ cho phần tải trọng riêng tư khỏi máy chủ.
-- Truyền tải lại các bản tải xuống, liệt kê các mục đã lưu, chống lại việc điều tiết FLOOD_WAIT, và in JSON máy đọc được ra stdout (mã thoát khác không khi có lỗi) để dễ dàng viết kịch bản.
+- **Truyền luồng** một đối tượng trực tiếp từ stdin (`upload --stdin`) hoặc ra stdout (`download --stdout`), nhờ đó bên tạo hoặc bên nhận dữ liệu có thể chuyển dữ liệu lớn tùy ý qua `tar` mà không cần lưu tạm ra đĩa.
+- Liệt kê các mục đã lưu, chống lại việc điều tiết FLOOD_WAIT, và in JSON máy đọc được ra stdout (mã thoát khác không khi có lỗi) để dễ dàng viết kịch bản.
 
 Được xây dựng trên [`gotd/td`](https://github.com/gotd/td) (MTProto thuần Go).
 
@@ -112,12 +113,12 @@ Mỗi lệnh in ra một đối tượng JSON duy nhất ra stdout (`"ok": true 
 | `MTPROTO_STORE_THREADS` | `4` | Số luồng truyền song song |
 | `MTPROTO_STORE_PART_KB` | `512` | Kích thước phần truyền, tính bằng KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (không có) | Cụm mật khẩu [age](https://age-encryption.org) tùy chọn (đối xứng: mã hóa và giải mã) |
-| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (không có) | Đọc cụm mật khẩu age từ một tệp thay vì môi trường |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (không có) | Đọc cụm mật khẩu age từ một tệp thay vì môi trường (giữ nó nằm ngoài `/proc/<pid>/environ`) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (không có) | (Các) khóa công khai age X25519 để mã hóa tới (bất đối xứng) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (không có) | Khóa bí mật age X25519, hoặc đường dẫn tới nó, để giải mã |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Thời gian chờ mỗi thao tác, tính bằng giây |
 
-**Lưu ý về mã hóa:** Các kênh Telegram không được mã hóa đầu cuối. Hãy đặt `MTPROTO_STORE_AGE_PASSPHRASE` (hoặc một người nhận) để lưu trữ bản mã, khi đó phần tải trọng riêng tư khỏi máy chủ, mặc dù siêu dữ liệu chú thích (tên, kích thước) thì không. Hãy giữ cụm mật khẩu hoặc khóa an toàn: nếu không có nó, các đối tượng đã mã hóa không thể khôi phục được.
+**Lưu ý về mã hóa:** Các kênh Telegram không được mã hóa đầu cuối. Hãy đặt `MTPROTO_STORE_AGE_PASSPHRASE` (hoặc `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, hoặc một người nhận) để lưu trữ bản mã, khi đó phần tải trọng riêng tư khỏi máy chủ, mặc dù siêu dữ liệu chú thích (tên, kích thước) thì không. age là định dạng có xác thực, nên khóa sai hoặc bất kỳ sự can thiệp nào sẽ khiến việc giải mã thất bại thay vì trả về dữ liệu hỏng, và không có mã băm riêng nào của bản rõ được lưu trữ. Hãy giữ cụm mật khẩu hoặc khóa an toàn: nếu không có nó, các đối tượng đã mã hóa không thể khôi phục được.
 
 **Lưu ý về Điều khoản Dịch vụ:** các giá trị mặc định tích hợp mô phỏng ứng dụng khách Telegram Desktop chính thức. Đối với các triển khai của riêng bạn, hãy lấy và đặt `api_id` / `api_hash` của riêng bạn tại <https://my.telegram.org> và xem lại Điều khoản Dịch vụ của Telegram. Bạn chịu trách nhiệm về cách bạn sử dụng tài khoản của mình.
 

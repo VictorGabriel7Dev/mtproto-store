@@ -32,7 +32,7 @@ mtproto-store är byggt för att drivas av skript och agenter, inte bara männis
 
 ## Kontraktet i ett stycke
 
-Varje kommando skriver ut exakt ett JSON-objekt till stdout och inget annat. Objektet bär alltid en boolesk `ok`. Vid lyckat resultat är `ok` `true` och de kommandospecifika fälten finns med. Vid fel är `ok` `false`, en stabil `error`-kod och ett mänskligt `message` sätts, och processen avslutas med nollskild kod. Tolka stdout som JSON, grena på `ok`, och skrapa aldrig mänsklig text.
+Varje kommando skriver ut exakt ett JSON-objekt till stdout och inget annat. Objektet bär alltid en boolesk `ok`. Vid lyckat resultat är `ok` `true` och de kommandospecifika fälten finns med. Vid fel är `ok` `false`, en stabil `code`-kod och ett mänskligt `message` sätts, och processen avslutas med nollskild kod. Tolka stdout som JSON, grena på `ok`, och skrapa aldrig mänsklig text. Det enda undantaget är `download --stdout`: det skriver objektets byte till stdout, skriver inte ut någon JSON när det lyckas och skickar felobjektet till stderr.
 
 ## Köra det säkert
 

@@ -46,7 +46,8 @@ Python 도, bot API 도, 외부 런타임도 필요 없습니다. MTProto 를 �
 - **어떤 크기의** 파일이든 매니페스트로 묶인 여러 문서에 걸쳐 분할하므로, 파일당 상한이 단일 오브젝트를 제한하는 일이 없습니다. 파트는 다운로드 시 재조립되고 무결성이 검사됩니다.
 - 저장된 **sha256** 으로 무결성을 검증합니다(다운로드 시 자동으로 확인되며, `verify` 명령은 다운로드하지 않고 저장된 오브젝트를 다시 확인합니다).
 - [age](https://age-encryption.org) 를 이용한 선택적 **클라이언트 측 암호화**(옵트인, 기본값은 비활성)로, 페이로드를 서버로부터 비공개로 유지합니다.
-- 다운로드를 스트리밍으로 되돌려 받고, 저장된 항목을 나열하며, FLOOD_WAIT 스로틀링을 견디고, 스크립트 작성이 쉽도록 기계가 읽을 수 있는 JSON 을 stdout 에 출력합니다(오류 시 0 이 아닌 종료 코드).
+- 오브젝트를 stdin 에서 바로 **스트리밍**으로 받거나(`upload --stdin`) stdout 으로 내보내므로(`download --stdout`), 생산자나 소비자가 임의 크기의 데이터를 디스크에 임시 저장하지 않고 `tar` 로 파이프할 수 있습니다.
+- 저장된 항목을 나열하며, FLOOD_WAIT 스로틀링을 견디고, 스크립트 작성이 쉽도록 기계가 읽을 수 있는 JSON 을 stdout 에 출력합니다(오류 시 0 이 아닌 종료 코드).
 
 [`gotd/td`](https://github.com/gotd/td)(순수 Go 로 구현된 MTProto)를 기반으로 합니다.
 
@@ -112,12 +113,12 @@ MTProto 스택(`gotd/td` 에 Telegram Desktop 을 흉내 내는 TLS 위장 리�
 | `MTPROTO_STORE_THREADS` | `4` | 병렬 전송 스레드 수 |
 | `MTPROTO_STORE_PART_KB` | `512` | 전송 파트 크기 (KiB 단위) |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (없음) | 옵트인 [age](https://age-encryption.org) 암호문구 (대칭 방식: 암호화와 복호화) |
-| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (없음) | age 암호를 환경이 아닌 파일에서 읽는다 |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (없음) | age 암호를 환경이 아닌 파일에서 읽는다 (`/proc/<pid>/environ` 에 노출되지 않게 한다) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (없음) | 암호화 대상 age X25519 공개 키 (비대칭 방식) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (없음) | 복호화용 age X25519 비밀 키 또는 그 경로 |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | 작업별 타임아웃 (초 단위) |
 
-**암호화 참고:** Telegram 채널은 종단 간 암호화되지 않습니다. 암호문을 저장하려면 `MTPROTO_STORE_AGE_PASSPHRASE`(또는 수신자)를 설정하세요. 그러면 페이로드는 서버로부터 비공개가 되지만, 캡션 메타데이터(이름, 크기)는 그렇지 않습니다. 암호문구/키를 안전하게 보관하세요: 그것이 없으면 암호화된 오브젝트는 복구할 수 없습니다.
+**암호화 참고:** Telegram 채널은 종단 간 암호화되지 않습니다. 암호문을 저장하려면 `MTPROTO_STORE_AGE_PASSPHRASE`(또는 `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, 또는 수신자)를 설정하세요. 그러면 페이로드는 서버로부터 비공개가 되지만, 캡션 메타데이터(이름, 크기)는 그렇지 않습니다. age 는 인증된 형식이므로 키가 틀리거나 변조가 있으면 잘못된 바이트를 내놓는 대신 복호화가 실패하며, 평문의 별도 해시는 저장되지 않습니다. 암호문구/키를 안전하게 보관하세요: 그것이 없으면 암호화된 오브젝트는 복구할 수 없습니다.
 
 **서비스 약관 참고:** 내장 기본값은 공식 Telegram Desktop 클라이언트를 에뮬레이트합니다. 자신의 배포에서는 <https://my.telegram.org> 에서 자신만의 `api_id` / `api_hash` 를 발급받아 설정하고 Telegram 의 서비스 약관을 확인하세요. 계정을 어떻게 사용하는지는 전적으로 사용자의 책임입니다.
 

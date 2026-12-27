@@ -39,7 +39,9 @@ Signalez-la en privé par l'un des contacts ci-dessous. Veuillez ne pas ouvrir d
 ## Notes de traitement
 
 - Le fichier de session local est un identifiant sensible : quiconque peut le lire contrôle le compte, sans aucune demande de mot de passe ni de 2FA. Considérez une session divulguée comme une compromission totale du compte et déconnectez-vous (logout) pour l'invalider.
-- Les canaux Telegram ne sont pas chiffrés de bout en bout. Le chiffrement optionnel par age protège le contenu vis-à-vis du serveur, mais les métadonnées de la légende (nom, tailles) ne sont pas chiffrées.
+- Les canaux Telegram ne sont pas chiffrés de bout en bout. Le chiffrement optionnel par age protège le contenu vis-à-vis du serveur, mais les métadonnées de la légende (nom, tailles) ne sont pas chiffrées. age est authentifié, donc altérer le texte chiffré stocké fait échouer le déchiffrement au lieu de produire un texte erroné. Aucune empreinte du texte en clair n'est stockée dans la légende.
+- L'intégrité d'un objet **non chiffré** repose sur le `sha256` inscrit dans sa légende, que toute personne pouvant publier dans le canal pourrait aussi écrire. Cela convient au modèle prévu (un canal privé que vous seul contrôlez). Si un canal est partagé, fiez-vous au chiffrement age (à son authentification) plutôt qu'au sha256 de la légende, et considérez les noms et tailles des objets comme visibles par tous les membres du canal.
+- Une phrase secrète ou une identité transmise via `MTPROTO_STORE_AGE_PASSPHRASE` / `MTPROTO_STORE_AGE_IDENTITY` est lisible dans l'environnement du processus (`/proc/<pid>/environ`) par quiconque peut l'inspecter. Sur une machine partagée, préférez `MTPROTO_STORE_AGE_PASSPHRASE_FILE` ou un fichier d'identité.
 
 ## Contacts
 

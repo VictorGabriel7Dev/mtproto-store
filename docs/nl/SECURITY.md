@@ -39,7 +39,9 @@ Meld privé via een van de contacten hieronder. Open alstublieft geen openbare i
 ## Afhandelingsnotities
 
 - Het lokale sessiebestand is een gevoelige inloggegeven: iedereen die het kan lezen, beheert het account, zonder wachtwoord- of 2FA-prompt. Behandel een gelekte sessie als een volledige accountcompromittering en log uit om deze ongeldig te maken.
-- Telegram-kanalen zijn niet end-to-end versleuteld. De optionele age-versleuteling beschermt de payload tegen de server, maar bijschriftmetadata (naam, groottes) worden niet versleuteld.
+- Telegram-kanalen zijn niet end-to-end versleuteld. De optionele age-versleuteling beschermt de payload tegen de server, maar bijschriftmetadata (naam, groottes) worden niet versleuteld. age is geauthenticeerd, dus knoeien met de opgeslagen cijfertekst laat de ontsleuteling mislukken in plaats van foutieve tekst op te leveren. Er wordt geen hash van de leesbare tekst in het bijschrift opgeslagen.
+- De integriteit van een **onversleuteld** object berust op de `sha256` in het bijschrift, die iedereen die in het kanaal mag plaatsen ook zou kunnen schrijven. Voor het beoogde model (een privékanaal dat alleen jij beheert) is dat voldoende. Wordt een kanaal gedeeld, vertrouw dan op de age-versleuteling (de authenticatie ervan) in plaats van op de sha256 in het bijschrift, en ga ervan uit dat namen en groottes van objecten zichtbaar zijn voor alle kanaalleden.
+- Een wachtwoordzin of identiteit die via `MTPROTO_STORE_AGE_PASSPHRASE` / `MTPROTO_STORE_AGE_IDENTITY` wordt doorgegeven, is in de procesomgeving (`/proc/<pid>/environ`) leesbaar voor iedereen die het proces kan inspecteren. Gebruik op een gedeelde machine liever `MTPROTO_STORE_AGE_PASSPHRASE_FILE` of een identiteitsbestand.
 
 ## Contacten
 

@@ -46,7 +46,8 @@ Sin Python, sin bot API, sin runtime externo. Un único binario Go estático que
 - Divide archivos **de cualquier tamaño** en varios documentos ligados por un manifiesto, de modo que el tope por archivo nunca limite un único objeto, y las partes se reensamblan y se verifica su integridad en la descarga.
 - Verifica la integridad con un **sha256** almacenado, comprobado automáticamente en la descarga, y un comando `verify` vuelve a comprobar un objeto almacenado sin descargarlo.
 - **Cifrado del lado del cliente** opcional con [age](https://age-encryption.org) (opcional, desactivado por defecto), manteniendo los payloads privados frente al servidor.
-- Transmite las descargas de vuelta, lista los elementos almacenados, resiste la limitación de FLOOD_WAIT e imprime JSON legible por máquina en stdout (salida distinta de cero en caso de error) para facilitar la automatización.
+- Transmite en **streaming** un objeto directamente desde stdin (`upload --stdin`) o hacia stdout (`download --stdout`), de modo que un productor o consumidor pueda canalizar datos arbitrariamente grandes por `tar` sin guardarlos antes en disco.
+- Lista los elementos almacenados, resiste la limitación de FLOOD_WAIT e imprime JSON legible por máquina en stdout (salida distinta de cero en caso de error) para facilitar la automatización.
 
 Construido sobre [`gotd/td`](https://github.com/gotd/td) (MTProto puro en Go).
 
@@ -112,12 +113,12 @@ Cada comando imprime un único objeto JSON en stdout (`"ok": true | false`).
 | `MTPROTO_STORE_THREADS` | `4` | Hilos de transferencia paralelos |
 | `MTPROTO_STORE_PART_KB` | `512` | Tamaño de la parte de transferencia, en KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (ninguno) | Contraseña [age](https://age-encryption.org) opcional (simétrica: cifra y descifra) |
-| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (ninguno) | Lee la contraseña de age desde un archivo en vez del entorno |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (ninguno) | Lee la contraseña de age desde un archivo en vez del entorno (la mantiene fuera de `/proc/<pid>/environ`) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (ninguno) | Clave(s) pública(s) X25519 de age para cifrar (asimétrica) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (ninguno) | Clave secreta X25519 de age, o una ruta a ella, para descifrar |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Timeout por operación, en segundos |
 
-**Nota sobre el cifrado:** los canales de Telegram no están cifrados de extremo a extremo. Define `MTPROTO_STORE_AGE_PASSPHRASE` (o un destinatario) para almacenar texto cifrado, de modo que el payload quede entonces privado frente al servidor, aunque los metadatos de la leyenda (nombre, tamaños) no lo estén. Guarda la contraseña o la clave de forma segura: sin ella, los objetos cifrados no pueden recuperarse.
+**Nota sobre el cifrado:** los canales de Telegram no están cifrados de extremo a extremo. Define `MTPROTO_STORE_AGE_PASSPHRASE` (o `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, o un destinatario) para almacenar texto cifrado, de modo que el payload quede entonces privado frente al servidor, aunque los metadatos de la leyenda (nombre, tamaños) no lo estén. age es un formato autenticado, así que una clave incorrecta o cualquier manipulación hace fallar el descifrado en lugar de producir bytes incorrectos, y no se almacena ningún hash aparte del texto original. Guarda la contraseña o la clave de forma segura: sin ella, los objetos cifrados no pueden recuperarse.
 
 **Nota sobre los Términos de Servicio:** los valores por defecto integrados emulan el cliente oficial Telegram Desktop. Para tus propios despliegues, obtén y configura tu propio `api_id` / `api_hash` en <https://my.telegram.org> y revisa los Términos de Servicio de Telegram. Eres responsable de cómo usas tu cuenta.
 
@@ -170,6 +171,6 @@ La documentación completa está en la [Wiki](https://github.com/VictorGabriel7D
 
 Telegram es una marca registrada de Telegram FZ-LLC. MTProto es un protocolo desarrollado por Telegram. Este proyecto es independiente y no está afiliado, respaldado ni patrocinado por Telegram. Todos los demás nombres y marcas registradas son propiedad de sus respectivos dueños.
 
-## Tags
+## Etiquetas
 
 `telegram` `mtproto` `gotd` `cloud-storage` `object-storage` `unlimited-storage` `cli` `golang` `static-binary` `cross-platform` `self-hosted` `file-storage` `chunked-upload` `encryption` `mtproto-store`

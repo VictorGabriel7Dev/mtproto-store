@@ -39,7 +39,9 @@ Zgłaszaj prywatnie przez dowolny z kontaktów poniżej. Prosimy nie otwierać p
 ## Uwagi dotyczące postępowania
 
 - Lokalny plik sesji jest wrażliwym poświadczeniem: ktokolwiek może go odczytać, kontroluje konto, bez monitu o hasło lub 2FA. Traktuj wyciekłą sesję jako pełne naruszenie konta i wyloguj się, aby ją unieważnić.
-- Kanały Telegramu nie są szyfrowane end-to-end. Opcjonalne szyfrowanie age chroni ładunek przed serwerem, ale metadane podpisu (nazwa, rozmiary) nie są szyfrowane.
+- Kanały Telegramu nie są szyfrowane end-to-end. Opcjonalne szyfrowanie age chroni ładunek przed serwerem, ale metadane podpisu (nazwa, rozmiary) nie są szyfrowane. age jest uwierzytelniany, więc ingerencja w przechowywany szyfrogram powoduje błąd odszyfrowania zamiast zwrócenia niepoprawnego tekstu. W podpisie nie jest zapisywany skrót tekstu jawnego.
+- Integralność obiektu **niezaszyfrowanego** opiera się na `sha256` zapisanym w jego podpisie, który może też zapisać każdy, kto może publikować na kanale. To wystarcza w zakładanym modelu (prywatny kanał, który kontrolujesz tylko ty). Jeśli kanał jest współdzielony, polegaj na szyfrowaniu age (na jego uwierzytelnianiu), a nie na sha256 z podpisu, i traktuj nazwy oraz rozmiary obiektów jako widoczne dla wszystkich członków kanału.
+- Hasło lub tożsamość przekazane przez `MTPROTO_STORE_AGE_PASSPHRASE` / `MTPROTO_STORE_AGE_IDENTITY` może odczytać w środowisku procesu (`/proc/<pid>/environ`) każdy, kto może ten proces podejrzeć. Na współdzielonej maszynie wybierz `MTPROTO_STORE_AGE_PASSPHRASE_FILE` lub plik tożsamości.
 
 ## Kontakty
 

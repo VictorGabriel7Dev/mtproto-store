@@ -46,7 +46,8 @@ Bez Pythona, bez bot API, bez zewnętrznego środowiska uruchomieniowego. Pojedy
 - Dzieli pliki **dowolnego rozmiaru** na wiele dokumentów powiązanych manifestem, tak że limit na pojedynczy plik nigdy nie ogranicza pojedynczego obiektu, a części są ponownie składane i sprawdzane pod kątem integralności przy pobieraniu.
 - Weryfikuje integralność za pomocą zapisanego **sha256**, sprawdzanego automatycznie przy pobieraniu, a polecenie `verify` ponownie sprawdza przechowywany obiekt bez jego pobierania.
 - Opcjonalne **szyfrowanie po stronie klienta** za pomocą [age](https://age-encryption.org) (opcjonalne, domyślnie wyłączone), co zachowuje prywatność ładunków wobec serwera.
-- Odsyła pobrania strumieniowo, wyświetla listę przechowywanych elementów, opiera się ograniczaniu FLOOD_WAIT i wypisuje czytelny maszynowo JSON na stdout (niezerowy kod wyjścia w razie błędu), co ułatwia tworzenie skryptów.
+- Przesyła obiekt **strumieniowo** prosto ze stdin (`upload --stdin`) lub na stdout (`download --stdout`), dzięki czemu producent lub odbiorca może przepuścić dowolnie duże dane przez `tar` bez zapisywania ich najpierw na dysku.
+- Wyświetla listę przechowywanych elementów, opiera się ograniczaniu FLOOD_WAIT i wypisuje czytelny maszynowo JSON na stdout (niezerowy kod wyjścia w razie błędu), co ułatwia tworzenie skryptów.
 
 Zbudowany na [`gotd/td`](https://github.com/gotd/td) (czysty Go MTProto).
 
@@ -112,12 +113,12 @@ Każde polecenie wypisuje pojedynczy obiekt JSON na stdout (`"ok": true | false`
 | `MTPROTO_STORE_THREADS` | `4` | Równoległe wątki transferu |
 | `MTPROTO_STORE_PART_KB` | `512` | Rozmiar części transferu, w KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (brak) | Opcjonalne hasło [age](https://age-encryption.org) (symetrycznie: szyfruje i odszyfrowuje) |
-| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (brak) | Czyta hasło age z pliku zamiast ze środowiska |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (brak) | Czyta hasło age z pliku zamiast ze środowiska (dzięki czemu nie trafia do `/proc/<pid>/environ`) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (brak) | Klucz(e) publiczny age X25519, do którego szyfrować (asymetrycznie) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (brak) | Klucz tajny age X25519 lub ścieżka do niego, do odszyfrowania |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Limit czasu na operację, w sekundach |
 
-**Uwaga o szyfrowaniu:** kanały Telegrama nie są szyfrowane end-to-end. Ustaw `MTPROTO_STORE_AGE_PASSPHRASE` (lub odbiorcę), aby przechowywać szyfrogram, ładunek jest wtedy prywatny wobec serwera, choć metadane podpisu (nazwa, rozmiary) już nie. Przechowuj hasło lub klucz bezpiecznie: bez niego zaszyfrowanych obiektów nie da się odzyskać.
+**Uwaga o szyfrowaniu:** kanały Telegrama nie są szyfrowane end-to-end. Ustaw `MTPROTO_STORE_AGE_PASSPHRASE` (lub `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, lub odbiorcę), aby przechowywać szyfrogram, ładunek jest wtedy prywatny wobec serwera, choć metadane podpisu (nazwa, rozmiary) już nie. age to format uwierzytelniony, więc błędny klucz lub jakakolwiek ingerencja powoduje niepowodzenie odszyfrowania zamiast zwrócenia błędnych bajtów, a osobny skrót tekstu jawnego nie jest przechowywany. Przechowuj hasło lub klucz bezpiecznie: bez niego zaszyfrowanych obiektów nie da się odzyskać.
 
 **Uwaga o Warunkach korzystania z usługi:** wbudowane wartości domyślne emulują oficjalnego klienta Telegram Desktop. W przypadku własnych wdrożeń uzyskaj i ustaw własne `api_id` / `api_hash` pod adresem <https://my.telegram.org> oraz zapoznaj się z Warunkami korzystania z usługi Telegrama. Odpowiadasz za to, jak używasz swojego konta.
 

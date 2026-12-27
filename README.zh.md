@@ -46,7 +46,8 @@
 - 将**任意大小**的文件拆分到由清单关联的多个文档中，因此单文件上限绝不会限制单个对象，各分块在下载时重新组装并校验完整性。
 - 使用已存储的 **sha256** 校验完整性，下载时自动校验，并且 `verify` 命令可在不下载的情况下重新校验已存储的对象。
 - 可选的基于 [age](https://age-encryption.org) 的**客户端加密**（可选启用，默认关闭），使载荷对服务器保持私密。
-- 流式下载数据，列出已存储的项目，抵御 FLOOD_WAIT 限流，并在 stdout 上打印机器可读的 JSON（出错时以非零状态退出），便于脚本处理。
+- 直接从 stdin **流式**写入对象（`upload --stdin`），或将对象流式输出到 stdout（`download --stdout`），使生产者或消费者可以通过 `tar` 管道传输任意大小的数据，而无需先暂存到磁盘。
+- 列出已存储的项目，抵御 FLOOD_WAIT 限流，并在 stdout 上打印机器可读的 JSON（出错时以非零状态退出），便于脚本处理。
 
 基于 [`gotd/td`](https://github.com/gotd/td)（纯 Go 实现的 MTProto）构建。
 
@@ -112,12 +113,12 @@ MTProto 栈（`gotd/td` 加上一个模拟 Telegram Desktop 的 TLS 伪装解析
 | `MTPROTO_STORE_THREADS` | `4` | 并行传输线程数 |
 | `MTPROTO_STORE_PART_KB` | `512` | 传输分片大小（以 KiB 为单位） |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | （无） | 可选启用的 [age](https://age-encryption.org) 口令（对称：加密与解密） |
-| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | （无） | 从文件而非环境变量读取 age 口令 |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | （无） | 从文件而非环境变量读取 age 口令（避免其出现在 `/proc/<pid>/environ` 中） |
 | `MTPROTO_STORE_AGE_RECIPIENT` | （无） | 用于加密的 age X25519 公钥（非对称） |
 | `MTPROTO_STORE_AGE_IDENTITY` | （无） | 用于解密的 age X25519 私钥，或其路径 |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | 每次操作的超时（以秒为单位） |
 
-**加密说明：** Telegram 频道并非端到端加密。设置 `MTPROTO_STORE_AGE_PASSPHRASE`（或一个接收者）即可存储密文，此时载荷对服务器保持私密，但标题元数据（名称、大小）并不私密。请妥善保管口令或密钥：没有它，加密的对象将无法恢复。
+**加密说明：** Telegram 频道并非端到端加密。设置 `MTPROTO_STORE_AGE_PASSPHRASE`（或 `MTPROTO_STORE_AGE_PASSPHRASE_FILE`，或一个接收者）即可存储密文，此时载荷对服务器保持私密，但标题元数据（名称、大小）并不私密。age 是一种带认证的格式，因此密钥错误或任何篡改都会导致解密失败，而不会产生错误的字节，并且不会另外存储明文摘要。请妥善保管口令或密钥：没有它，加密的对象将无法恢复。
 
 **服务条款说明：** 内置默认值模拟官方 Telegram Desktop 客户端。对于你自己的部署，请在 <https://my.telegram.org> 获取并设置你自己的 `api_id` / `api_hash`，并查阅 Telegram 的服务条款。你需要为如何使用自己的账户负责。
 

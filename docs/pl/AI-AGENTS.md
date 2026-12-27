@@ -32,7 +32,7 @@ mtproto-store został stworzony po to, aby był sterowany przez skrypty i agent�
 
 ## Kontrakt w jednym akapicie
 
-Każde polecenie wypisuje dokładnie jeden obiekt JSON na stdout i nic więcej. Obiekt zawsze niesie wartość logiczną `ok`. Przy powodzeniu `ok` ma wartość `true` i obecne są pola specyficzne dla polecenia. Przy niepowodzeniu `ok` ma wartość `false`, ustawiane są stabilny kod `error` oraz przeznaczony dla człowieka `message`, a proces kończy się niezerowym kodem. Parsuj stdout jako JSON, rozgałęziaj się według `ok` i nigdy nie zeskrobuj tekstu przeznaczonego dla człowieka.
+Każde polecenie wypisuje dokładnie jeden obiekt JSON na stdout i nic więcej. Obiekt zawsze niesie wartość logiczną `ok`. Przy powodzeniu `ok` ma wartość `true` i obecne są pola specyficzne dla polecenia. Przy niepowodzeniu `ok` ma wartość `false`, ustawiane są stabilny kod `code` oraz przeznaczony dla człowieka `message`, a proces kończy się niezerowym kodem. Parsuj stdout jako JSON, rozgałęziaj się według `ok` i nigdy nie zeskrobuj tekstu przeznaczonego dla człowieka. Jedynym wyjątkiem jest `download --stdout`: zapisuje bajty obiektu na stdout, przy powodzeniu nie wypisuje JSON, a obiekt błędu wysyła na stderr.
 
 ## Jak sterować nim bezpiecznie
 

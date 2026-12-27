@@ -39,7 +39,9 @@ Rapportera privat via någon av kontakterna nedan. Öppna inte ett offentligt ä
 ## Hanteringsanteckningar
 
 - Den lokala sessionsfilen är en känslig autentiseringsuppgift: vem som helst som kan läsa den kontrollerar kontot, utan någon fråga om lösenord eller 2FA. Behandla en läckt session som en fullständig kontokompromettering och logga ut för att ogiltigförklara den.
-- Telegram-kanaler är inte end-to-end-krypterade. Den valfria age-krypteringen skyddar nyttolasten från servern, men bildtextens metadata (namn, storlekar) är inte krypterad.
+- Telegram-kanaler är inte end-to-end-krypterade. Den valfria age-krypteringen skyddar nyttolasten från servern, men bildtextens metadata (namn, storlekar) är inte krypterad. age är autentiserat, så manipulerad lagrad chiffertext gör att dekrypteringen misslyckas i stället för att ge felaktig text. Ingen hash av klartexten lagras i bildtexten.
+- Integriteten hos ett **okrypterat** objekt vilar på den `sha256` som finns i bildtexten, och den kan skrivas av alla som får publicera i kanalen. Det räcker för den avsedda modellen (en privat kanal som bara du kontrollerar). Om en kanal delas med andra ska du förlita dig på age-krypteringen (dess autentisering) i stället för bildtextens sha256, och betrakta objektens namn och storlekar som synliga för alla kanalmedlemmar.
+- En lösenfras eller identitet som anges via `MTPROTO_STORE_AGE_PASSPHRASE` / `MTPROTO_STORE_AGE_IDENTITY` kan läsas i processmiljön (`/proc/<pid>/environ`) av alla som kan granska processen. Använd hellre `MTPROTO_STORE_AGE_PASSPHRASE_FILE` eller en identitetsfil på en delad dator.
 
 ## Kontakter
 

@@ -39,7 +39,9 @@ Segnala in privato tramite uno qualsiasi dei contatti qui sotto. Per favore, non
 ## Note di gestione
 
 - Il file di sessione locale è una credenziale sensibile: chiunque possa leggerlo controlla l'account, senza alcuna richiesta di password o 2FA. Tratta una sessione trapelata come una compromissione totale dell'account ed esci (logout) per invalidarla.
-- I canali Telegram non sono cifrati end-to-end. La cifratura opzionale di age protegge il contenuto dal server, ma i metadati della didascalia (nome, dimensioni) non sono cifrati.
+- I canali Telegram non sono cifrati end-to-end. La cifratura opzionale di age protegge il contenuto dal server, ma i metadati della didascalia (nome, dimensioni) non sono cifrati. age è autenticato, quindi manomettere il testo cifrato archiviato fa fallire la decifratura invece di produrre un testo errato. Nella didascalia non viene salvato alcun hash del testo in chiaro.
+- L'integrità di un oggetto **non cifrato** si basa sullo `sha256` registrato nella didascalia, che chiunque possa pubblicare nel canale potrebbe anche scrivere. È adeguato al modello previsto (un canale privato che controlli solo tu). Se il canale è condiviso, affidati alla cifratura di age (alla sua autenticazione) e non allo sha256 della didascalia, e considera nomi e dimensioni degli oggetti visibili a tutti i membri del canale.
+- Una password o identità passata tramite `MTPROTO_STORE_AGE_PASSPHRASE` / `MTPROTO_STORE_AGE_IDENTITY` è leggibile nell'ambiente del processo (`/proc/<pid>/environ`) da chi può ispezionarlo. Su una macchina condivisa, preferisci `MTPROTO_STORE_AGE_PASSPHRASE_FILE` o un file di identità.
 
 ## Contatti
 

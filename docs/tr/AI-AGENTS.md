@@ -32,7 +32,7 @@ mtproto-store, yalnızca insanlar tarafından değil, betikler ve aracılar tara
 
 ## Tek paragrafta sözleşme
 
-Her komut stdout'a tam olarak bir JSON nesnesi yazar ve başka hiçbir şey yazmaz. Nesne her zaman bir boolean `ok` taşır. Başarıda `ok` değeri `true` olur ve komuta özgü alanlar bulunur. Başarısızlıkta `ok` değeri `false` olur, kararlı bir `error` kodu ile insana yönelik bir `message` ayarlanır ve işlem sıfır olmayan kodla çıkar. stdout'u JSON olarak ayrıştırın, `ok` değerine göre dallanın ve asla insana yönelik metni kazımayın.
+Her komut stdout'a tam olarak bir JSON nesnesi yazar ve başka hiçbir şey yazmaz. Nesne her zaman bir boolean `ok` taşır. Başarıda `ok` değeri `true` olur ve komuta özgü alanlar bulunur. Başarısızlıkta `ok` değeri `false` olur, kararlı bir `code` kodu ile insana yönelik bir `message` ayarlanır ve işlem sıfır olmayan kodla çıkar. stdout'u JSON olarak ayrıştırın, `ok` değerine göre dallanın ve asla insana yönelik metni kazımayın. Tek istisna `download --stdout` komutudur: nesnenin baytlarını stdout'a yazar, başarıda JSON yazdırmaz ve hata nesnesini stderr'e gönderir.
 
 ## Onu güvenle sürmek
 

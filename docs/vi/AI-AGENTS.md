@@ -32,7 +32,7 @@ mtproto-store được xây dựng để được điều khiển bởi kịch b
 
 ## Hợp đồng trong một đoạn
 
-Mỗi lệnh in ra chính xác một đối tượng JSON ra stdout và không gì khác. Đối tượng luôn mang một giá trị boolean `ok`. Khi thành công, `ok` là `true` và các trường riêng của lệnh hiện diện. Khi thất bại, `ok` là `false`, một mã `error` ổn định và một `message` cho con người được đặt, và tiến trình thoát với mã khác không. Hãy phân tích stdout dưới dạng JSON, rẽ nhánh theo `ok`, và không bao giờ bóc tách văn bản dành cho con người.
+Mỗi lệnh in ra chính xác một đối tượng JSON ra stdout và không gì khác. Đối tượng luôn mang một giá trị boolean `ok`. Khi thành công, `ok` là `true` và các trường riêng của lệnh hiện diện. Khi thất bại, `ok` là `false`, một mã `code` ổn định và một `message` cho con người được đặt, và tiến trình thoát với mã khác không. Hãy phân tích stdout dưới dạng JSON, rẽ nhánh theo `ok`, và không bao giờ bóc tách văn bản dành cho con người. Ngoại lệ duy nhất là `download --stdout`: lệnh này ghi các byte của đối tượng ra stdout, không in JSON khi thành công và gửi đối tượng lỗi ra stderr.
 
 ## Điều khiển nó một cách an toàn
 

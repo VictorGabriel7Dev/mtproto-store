@@ -32,7 +32,7 @@ mtproto-store is gemaakt om aangestuurd te worden door scripts en agents, niet a
 
 ## Het contract in één alinea
 
-Elk commando drukt precies één JSON-object af op stdout en niets anders. Het object draagt altijd een boolean `ok`. Bij succes is `ok` gelijk aan `true` en zijn de commando-specifieke velden aanwezig. Bij een fout is `ok` gelijk aan `false`, worden een stabiele `error`-code en een menselijke `message` ingesteld, en verlaat het proces met een niet-nul code. Parseer stdout als JSON, vertak op `ok` en schraap nooit menselijke tekst.
+Elk commando drukt precies één JSON-object af op stdout en niets anders. Het object draagt altijd een boolean `ok`. Bij succes is `ok` gelijk aan `true` en zijn de commando-specifieke velden aanwezig. Bij een fout is `ok` gelijk aan `false`, worden een stabiele `code`-code en een menselijke `message` ingesteld, en verlaat het proces met een niet-nul code. Parseer stdout als JSON, vertak op `ok` en schraap nooit menselijke tekst. De enige uitzondering is `download --stdout`: dit schrijft de bytes van het object naar stdout, drukt bij succes geen JSON af en stuurt het foutobject naar stderr.
 
 ## Het veilig aansturen
 

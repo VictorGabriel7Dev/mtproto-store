@@ -32,7 +32,7 @@ mtproto-store is built to be driven by scripts and agents, not only humans. This
 
 ## The contract in one paragraph
 
-Every command prints exactly one JSON object to stdout and nothing else. The object always carries a boolean `ok`. On success `ok` is `true` and the command-specific fields are present. On failure `ok` is `false`, a stable `error` code and a human `message` are set, and the process exits non-zero. Parse stdout as JSON, branch on `ok`, and never scrape human text.
+Every command prints exactly one JSON object to stdout and nothing else. The object always carries a boolean `ok`. On success `ok` is `true` and the command-specific fields are present. On failure `ok` is `false`, a stable `code` code and a human `message` are set, and the process exits non-zero. Parse stdout as JSON, branch on `ok`, and never scrape human text. The one exception is `download --stdout`: it writes the object's bytes to stdout, prints no JSON on success, and sends the error object to stderr.
 
 ## Driving it safely
 

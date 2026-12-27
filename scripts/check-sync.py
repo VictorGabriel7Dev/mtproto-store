@@ -26,6 +26,8 @@ Fails (exit 1) if the docs drift from the binary:
   - an MTPROTO_STORE_* environment variable read in code is not documented in
     README.md;
   - a translated README is missing a command row present in the reference;
+  - a translated document lags its English source: every `code` span, link target and
+    heading count must match (prose is free, facts are not);
   - any upstream branding leaks into a tracked file.
 The binary is read across every non-test .go file, not just main.go.
 """
@@ -34,6 +36,7 @@ import os
 import re
 import subprocess
 import sys
+from collections import Counter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
@@ -112,9 +115,33 @@ for rf in [f for f in tracked if re.match(r'README(\.[a-z]{2})?\.md$', f)]:
         if "`" + v not in rtext:
             fail.append("%s is missing the `%s` command row" % (rf, v))
 
+# --- a translation carries every fact of its English source ---
+def facts(path):
+    text = open(path, encoding="utf-8").read()
+    spans = re.findall(r'`([^`\n]+)`', text)
+    links = re.findall(r'\]\((https?://[^)\s]+)\)', text)
+    return Counter(spans + links), len(re.findall(r'^#+ ', text, re.M))
+
+
+sources = {f: "README.md" for f in tracked if re.match(r'README\.[a-z]{2}\.md$', f)}
+for f in tracked:
+    m = re.match(r'docs/[a-z]{2}/([^/]+\.md)$', f)
+    if m:
+        sources[f] = next((c for c in ("docs/" + m.group(1), m.group(1)) if os.path.exists(c)), None)
+for f, src in sorted(sources.items()):
+    if src is None:
+        fail.append("%s has no English source" % f)
+        continue
+    (want, heads), (got, got_heads) = facts(src), facts(f)
+    if want != got:
+        fail.append("%s lags %s: missing %s, extra %s"
+                    % (f, src, sorted((want - got).elements()), sorted((got - want).elements())))
+    if heads != got_heads:
+        fail.append("%s has %d headings, %s has %d" % (f, got_heads, src, heads))
+
 if fail:
-    print("FAILED: CONTRACT <-> code / branding mismatch")
+    print("FAILED: contract / translations / branding mismatch")
     for x in fail:
         print("  - " + x)
     sys.exit(1)
-print("OK: contract matches the binary; no branding leak.")
+print("OK: contract matches the binary, translations match their source, no branding leak.")

@@ -23,6 +23,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -47,29 +49,48 @@ import (
 // agePassphrase returns the symmetric passphrase from MTPROTO_STORE_AGE_PASSPHRASE,
 // or from the file named by MTPROTO_STORE_AGE_PASSPHRASE_FILE (trailing newline
 // trimmed), "" if neither is set. The file form avoids exposing the secret via the
-// process environment (/proc/<pid>/environ).
-func agePassphrase() string {
+// process environment (/proc/<pid>/environ). A file that is named but unreadable or
+// empty is an error: the caller must never fall back to storing plaintext.
+func agePassphrase() (string, error) {
 	if p := os.Getenv("MTPROTO_STORE_AGE_PASSPHRASE"); p != "" {
-		return p
+		return p, nil
 	}
-	if f := strings.TrimSpace(os.Getenv("MTPROTO_STORE_AGE_PASSPHRASE_FILE")); f != "" {
-		if b, err := os.ReadFile(f); err == nil {
-			return strings.TrimRight(string(b), "\r\n")
-		}
+	f := strings.TrimSpace(os.Getenv("MTPROTO_STORE_AGE_PASSPHRASE_FILE"))
+	if f == "" {
+		return "", nil
 	}
-	return ""
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return "", fmt.Errorf("MTPROTO_STORE_AGE_PASSPHRASE_FILE: %w", err)
+	}
+	p := strings.TrimRight(string(b), "\r\n")
+	if p == "" {
+		return "", fmt.Errorf("MTPROTO_STORE_AGE_PASSPHRASE_FILE: %s is empty", f)
+	}
+	return p, nil
+}
+
+// passphraseConfigured reports whether a passphrase source is named at all, readable or
+// not, so a broken source fails the operation instead of silently disabling encryption.
+func passphraseConfigured() bool {
+	return os.Getenv("MTPROTO_STORE_AGE_PASSPHRASE") != "" ||
+		strings.TrimSpace(os.Getenv("MTPROTO_STORE_AGE_PASSPHRASE_FILE")) != ""
 }
 
 func ageEncryptEnabled() bool {
-	return agePassphrase() != "" || os.Getenv("MTPROTO_STORE_AGE_RECIPIENT") != ""
+	return passphraseConfigured() || os.Getenv("MTPROTO_STORE_AGE_RECIPIENT") != ""
 }
 
 func ageDecryptAvailable() bool {
-	return agePassphrase() != "" || os.Getenv("MTPROTO_STORE_AGE_IDENTITY") != ""
+	return passphraseConfigured() || os.Getenv("MTPROTO_STORE_AGE_IDENTITY") != ""
 }
 
 func ageRecipients() ([]age.Recipient, error) {
-	if p := agePassphrase(); p != "" {
+	p, err := agePassphrase()
+	if err != nil {
+		return nil, err
+	}
+	if p != "" {
 		r, err := age.NewScryptRecipient(p)
 		if err != nil {
 			return nil, err
@@ -91,7 +112,11 @@ func ageRecipients() ([]age.Recipient, error) {
 }
 
 func ageIdentities() ([]age.Identity, error) {
-	if p := agePassphrase(); p != "" {
+	p, err := agePassphrase()
+	if err != nil {
+		return nil, err
+	}
+	if p != "" {
 		id, err := age.NewScryptIdentity(p)
 		if err != nil {
 			return nil, err
@@ -134,7 +159,7 @@ func ageIdentities() ([]age.Identity, error) {
 // never picked up by a later upload --dir), returning the temp path and the
 // plaintext size (recorded in meta so a decrypting download reports the logical
 // size). The caller removes the temp.
-func encryptFileToTemp(srcPath string) (encPath string, plainSize int64, err error) {
+func encryptFileToTemp(ctx context.Context, srcPath string) (encPath string, plainSize int64, err error) {
 	recs, err := ageRecipients()
 	if err != nil {
 		return "", 0, err
@@ -160,7 +185,7 @@ func encryptFileToTemp(srcPath string) (encPath string, plainSize int64, err err
 		_ = os.Remove(encPath)
 		return "", 0, err
 	}
-	n, err := io.Copy(w, in)
+	n, err := io.Copy(w, ctxReader{ctx, in})
 	if err != nil {
 		_ = w.Close()
 		out.Close()
@@ -182,7 +207,7 @@ func encryptFileToTemp(srcPath string) (encPath string, plainSize int64, err err
 // decryptFile age-decrypts encPath onto outPath (atomic via a unique 0600 temp in
 // the destination directory + rename). age authenticates the ciphertext, so a wrong
 // key or any tampering fails here rather than producing a bad plaintext.
-func decryptFile(encPath, outPath string) error {
+func decryptFile(ctx context.Context, encPath, outPath string) error {
 	ids, err := ageIdentities()
 	if err != nil {
 		return err
@@ -201,7 +226,7 @@ func decryptFile(encPath, outPath string) error {
 		return err
 	}
 	tmp := out.Name()
-	if _, err := io.Copy(out, r); err != nil {
+	if _, err := io.Copy(out, ctxReader{ctx, r}); err != nil {
 		out.Close()
 		_ = os.Remove(tmp)
 		return err
@@ -211,6 +236,57 @@ func decryptFile(encPath, outPath string) error {
 		return err
 	}
 	return os.Rename(tmp, outPath)
+}
+
+// encryptStream returns a reader yielding src age-encrypted. An error on the source or
+// encryption side surfaces from Read tagged ERR_ENCRYPT, so the caller can tell it from
+// a transfer failure. Closing the reader early releases the worker.
+func encryptStream(src io.Reader, recs []age.Recipient) *io.PipeReader {
+	pr, pw := io.Pipe()
+	go func() {
+		w, err := age.Encrypt(pw, recs...)
+		if err == nil {
+			if _, err = io.Copy(w, src); err == nil {
+				err = w.Close() // flush the age footer
+			}
+		}
+		if err != nil {
+			err = fail("ERR_ENCRYPT", err)
+		}
+		_ = pw.CloseWithError(err) // nil => plain EOF
+	}()
+	return pr
+}
+
+// errConsumerStopped is what the producer of decryptStream sees once decryption or the
+// output has already failed: a consequence, never the cause to report.
+var errConsumerStopped = errors.New("consumer stopped")
+
+// decryptStream runs produce, which writes the stored ciphertext, and writes the
+// plaintext to out. A genuine producer failure (transfer, sha256) wins over the decrypt
+// error it causes downstream; otherwise a decrypt or output failure is ERR_DECRYPT.
+func decryptStream(produce func(w io.Writer) error, out io.Writer, ids []age.Identity) error {
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := produce(pw)
+		_ = pw.CloseWithError(err)
+		done <- err
+	}()
+	r, err := age.Decrypt(pr, ids...)
+	if err == nil {
+		_, err = io.Copy(out, r)
+	}
+	if err != nil {
+		_ = pr.CloseWithError(errConsumerStopped) // unblock a producer stuck in Write
+	}
+	if pErr := <-done; pErr != nil && !errors.Is(pErr, errConsumerStopped) {
+		return pErr
+	}
+	if err != nil {
+		return fail("ERR_DECRYPT", err)
+	}
+	return nil
 }
 
 // isEncryptedMeta reports whether a stored object was encrypted at upload.

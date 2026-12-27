@@ -39,7 +39,9 @@ Nahlaste ji soukromě přes některý z kontaktů níže. Nezakládejte prosím 
 ## Poznámky k zacházení
 
 - Lokální soubor relace je citlivý přihlašovací údaj: kdokoli, kdo jej může přečíst, ovládá účet, bez jakékoli výzvy k zadání hesla nebo 2FA. Považujte uniklou relaci za úplné kompromitování účtu a odhlaste se, abyste ji zneplatnili.
-- Kanály Telegramu nejsou šifrovány end-to-end. Volitelné šifrování age chrání užitečná data před serverem, ale metadata popisku (název, velikosti) šifrována nejsou.
+- Kanály Telegramu nejsou šifrovány end-to-end. Volitelné šifrování age chrání užitečná data před serverem, ale metadata popisku (název, velikosti) šifrována nejsou. age je autentizovaný, takže manipulace s uloženým šifrovaným textem způsobí selhání dešifrování místo vrácení chybného textu. V popisku se neukládá žádný otisk otevřeného textu.
+- Integrita **nešifrovaného** objektu závisí na `sha256` v jeho popisku, který může zapsat i kdokoli s právem publikovat v kanálu. Pro zamýšlený model (soukromý kanál, který ovládáte jen vy) to stačí. Pokud je kanál sdílený, spoléhejte na šifrování age (na jeho autentizaci), nikoli na sha256 z popisku, a názvy i velikosti objektů považujte za viditelné pro všechny členy kanálu.
+- Heslo nebo identitu předanou přes `MTPROTO_STORE_AGE_PASSPHRASE` / `MTPROTO_STORE_AGE_IDENTITY` si může v prostředí procesu (`/proc/<pid>/environ`) přečíst každý, kdo může proces zkoumat. Na sdíleném počítači dejte přednost `MTPROTO_STORE_AGE_PASSPHRASE_FILE` nebo souboru s identitou.
 
 ## Kontakty
 

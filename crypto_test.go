@@ -25,7 +25,7 @@ func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	encPath, plainSize, err := encryptFileToTemp(srcPath)
+	encPath, plainSize, err := encryptFileToTemp(t.Context(), srcPath)
 	if err != nil {
 		t.Fatalf("encrypt: %v", err)
 	}
@@ -41,7 +41,7 @@ func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 	}
 
 	outPath := filepath.Join(dir, "out.bin")
-	if err := decryptFile(encPath, outPath); err != nil {
+	if err := decryptFile(t.Context(), encPath, outPath); err != nil {
 		t.Fatalf("decrypt: %v", err)
 	}
 	back, err := os.ReadFile(outPath)
@@ -54,7 +54,44 @@ func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 
 	// A wrong passphrase must fail to decrypt (fail closed).
 	t.Setenv("MTPROTO_STORE_AGE_PASSPHRASE", "wrong passphrase")
-	if err := decryptFile(encPath, filepath.Join(dir, "x.bin")); err == nil {
+	if err := decryptFile(t.Context(), encPath, filepath.Join(dir, "x.bin")); err == nil {
 		t.Fatal("decrypt with wrong passphrase should have failed")
+	}
+}
+
+// TestPassphraseFileFailsClosed: a passphrase file that is named but missing or empty
+// must fail the operation, never switch encryption off.
+func TestPassphraseFileFailsClosed(t *testing.T) {
+	dir := t.TempDir()
+	empty := filepath.Join(dir, "empty")
+	if err := os.WriteFile(empty, []byte("\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	good := filepath.Join(dir, "good")
+	if err := os.WriteFile(good, []byte("correct horse\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MTPROTO_STORE_AGE_PASSPHRASE", "")
+	t.Setenv("MTPROTO_STORE_AGE_RECIPIENT", "")
+	t.Setenv("MTPROTO_STORE_AGE_IDENTITY", "")
+	for _, bad := range []string{filepath.Join(dir, "missing"), empty} {
+		t.Setenv("MTPROTO_STORE_AGE_PASSPHRASE_FILE", bad)
+		if !ageEncryptEnabled() || !ageDecryptAvailable() {
+			t.Fatalf("%s: encryption silently off", bad)
+		}
+		if _, err := ageRecipients(); err == nil {
+			t.Fatalf("%s: recipients should fail", bad)
+		}
+		if _, err := ageIdentities(); err == nil {
+			t.Fatalf("%s: identities should fail", bad)
+		}
+	}
+	t.Setenv("MTPROTO_STORE_AGE_PASSPHRASE_FILE", good)
+	if p, err := agePassphrase(); err != nil || p != "correct horse" {
+		t.Fatalf("got %q, %v", p, err)
+	}
+	t.Setenv("MTPROTO_STORE_AGE_PASSPHRASE_FILE", "")
+	if ageEncryptEnabled() || ageDecryptAvailable() {
+		t.Fatal("encryption on with nothing configured")
 	}
 }

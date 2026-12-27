@@ -38,7 +38,6 @@ import (
 	"strings"
 	"time"
 
-	"filippo.io/age"
 	"github.com/gotd/td/session"
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/telegram/auth"
@@ -356,8 +355,13 @@ func updateProgress(opid, phase, item string, percent int) {
 		"done":    percent >= 100,
 	}
 	data, err := json.Marshal(m)
-	if err == nil {
-		_ = os.WriteFile(f, data, 0600)
+	if err != nil {
+		return
+	}
+	// Written aside and renamed, so a host polling the file never reads half of it.
+	tmp := f + ".tmp"
+	if os.WriteFile(tmp, data, 0600) == nil {
+		_ = os.Rename(tmp, f)
 	}
 }
 
@@ -420,14 +424,14 @@ func parseChannelInputPeer(dest *TelegramDest, destID string, ctx context.Contex
 	return nil, errors.New("storage channel not found")
 }
 
-func computeSHA256(filePath string) (string, error) {
+func computeSHA256(ctx context.Context, filePath string) (string, error) {
 	f, err := os.Open(filePath)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	if _, err := io.Copy(h, ctxReader{ctx, f}); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
@@ -491,6 +495,15 @@ func getDocByRef(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, ms
 	return nil, nil, fmt.Errorf("message %d does not contain a document", msgID)
 }
 
+// decryptCode names a failed decryption: a transfer that timed out or was stopped is a
+// download failure, not a wrong key.
+func decryptCode(ctx context.Context) string {
+	if ctx.Err() != nil {
+		return "ERR_DOWNLOAD"
+	}
+	return "ERR_DECRYPT"
+}
+
 // expectedSHA pulls the stored sha256 out of caption metadata, "" if absent.
 func expectedSHA(meta map[string]any) string {
 	if meta != nil {
@@ -512,7 +525,8 @@ func docFileName(doc *tg.Document) string {
 }
 
 // eachStoredDoc walks every document message in the channel, paginating the whole
-// history so nothing is capped at a single page, and calls fn for each document.
+// history so nothing is capped at a single page, and calls fn for each document. Only
+// an empty page ends the walk: the server may return a short page before the end.
 func eachStoredDoc(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, fn func(msgID, date int, doc *tg.Document, meta map[string]any)) error {
 	offsetID := 0
 	for {
@@ -553,7 +567,7 @@ func eachStoredDoc(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, 
 			_ = json.Unmarshal([]byte(msg.Message), &meta)
 			fn(msg.ID, msg.Date, doc, meta)
 		}
-		if len(msgs) < 100 || lowest == 0 || (offsetID != 0 && lowest >= offsetID) {
+		if lowest <= 1 || (offsetID != 0 && lowest >= offsetID) {
 			return nil
 		}
 		offsetID = lowest
@@ -739,7 +753,10 @@ func cmdCheckAuth() {
 
 	err = client.Run(ctx, func(ctx context.Context) error {
 		status, err := client.Auth().Status(ctx)
-		if err != nil || status == nil || !status.Authorized {
+		if err != nil {
+			return err // unreachable server, not a logged-out session
+		}
+		if status == nil || !status.Authorized {
 			printJSON(map[string]any{
 				"ok":      true,
 				"is_auth": false,
@@ -782,8 +799,8 @@ func cmdCheckAuth() {
 		return nil
 	})
 	if err != nil {
-		// The callback never returns a non-nil error (it prints is_auth:false on
-		// a Status failure), so any error here is a connect/transport failure.
+		// The callback only returns a failed status query, so any error here is a
+		// connect/transport failure.
 		printError("ERR_CLIENT", err.Error())
 	}
 }
@@ -966,6 +983,15 @@ func cmdUpload(destID, dir, opid string) {
 		printError("ERR_NO_FILES", "No files found to upload in "+dir)
 		return
 	}
+	// Checked before anything is sent, so an empty file cannot fail the batch halfway.
+	if !ageEncryptEnabled() {
+		for _, f := range files {
+			if st, err := os.Stat(f); err == nil && st.Mode().IsRegular() && st.Size() == 0 {
+				printError("ERR_UPLOAD", filepath.Base(f)+": "+errEmptyObject.Error())
+				return
+			}
+		}
+	}
 
 	client, err := createClient()
 	if err != nil {
@@ -973,10 +999,7 @@ func cmdUpload(destID, dir, opid string) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), cfgOpTimeout())
-	defer cancel()
-
-	err = client.Run(ctx, func(ctx context.Context) error {
+	err = runTransfer(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
 		api := client.API()
 		status, err := client.Auth().Status(ctx)
 		if err != nil || status == nil || !status.Authorized {
@@ -1012,8 +1035,11 @@ func cmdUpload(destID, dir, opid string) {
 			srcPath := filePath
 			var extra map[string]any
 			if ageEncryptEnabled() {
-				encPath, plainSize, encErr := encryptFileToTemp(filePath)
+				encPath, plainSize, encErr := encryptFileToTemp(ctx, filePath)
 				if encErr != nil {
+					if ctx.Err() != nil { // timed out or stopped, not an encryption failure
+						return nil, fail("ERR_UPLOAD", encErr)
+					}
 					return nil, fail("ERR_ENCRYPT", encErr)
 				}
 				defer os.Remove(encPath)
@@ -1034,7 +1060,7 @@ func cmdUpload(destID, dir, opid string) {
 			// make a split object impossible to download (the manifest check compares
 			// against ""), so a hashing failure fails the upload instead of storing an
 			// unverifiable object.
-			checksum, shaErr := computeSHA256(srcPath)
+			checksum, shaErr := computeSHA256(ctx, srcPath)
 			if shaErr != nil {
 				return nil, fail("ERR_UPLOAD", fmt.Errorf("hash %s failed: %w", fileName, shaErr))
 			}
@@ -1150,9 +1176,7 @@ func cmdUploadStream(destID, name, opid string) {
 		printError("ERR_CLIENT", err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), cfgOpTimeout())
-	defer cancel()
-	err = client.Run(ctx, func(ctx context.Context) error {
+	err = runTransfer(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
 		api := client.API()
 		status, err := client.Auth().Status(ctx)
 		if err != nil || status == nil || !status.Authorized {
@@ -1171,36 +1195,14 @@ func cmdUploadStream(destID, name, opid string) {
 		var src io.Reader = os.Stdin
 		encrypted := false
 		plainSize := func() int64 { return 0 }
-		var encPr *io.PipeReader // non-nil when encrypting: lets us unblock the age goroutine
-		var encErr error         // the age-side error, preferred (ERR_ENCRYPT) over a wrapped read error
-		encDone := make(chan struct{})
 		if ageEncryptEnabled() {
 			recs, rErr := ageRecipients()
 			if rErr != nil {
 				return fail("ERR_ENCRYPT", rErr)
 			}
 			cr := &countingReader{r: os.Stdin}
-			pr, pw := io.Pipe()
-			encPr = pr
-			go func() {
-				defer close(encDone)
-				w, wErr := age.Encrypt(pw, recs...)
-				if wErr != nil {
-					encErr = wErr
-					_ = pw.CloseWithError(wErr)
-					return
-				}
-				if _, cErr := io.Copy(w, cr); cErr != nil {
-					encErr = cErr
-					_ = w.Close()
-					_ = pw.CloseWithError(cErr)
-					return
-				}
-				if clErr := w.Close(); clErr != nil { // flush the age footer
-					encErr = clErr
-				}
-				_ = pw.CloseWithError(encErr) // nil => normal EOF close
-			}()
+			pr := encryptStream(cr, recs)
+			defer pr.Close() // releases the age worker when the upload stops early
 			src = pr
 			encrypted = true
 			plainSize = func() int64 { return cr.n }
@@ -1208,14 +1210,9 @@ func cmdUploadStream(destID, name, opid string) {
 
 		manifestID, parts, size, upErr := uploadStream(ctx, api, u, peer, src, name, uploadLabel(), opid, encrypted, plainSize)
 		if upErr != nil {
-			if encPr != nil {
-				// Unblock the age goroutine (may be stuck in pw.Write after the reader
-				// stopped), then prefer the real encryption error if that was the cause.
-				_ = encPr.CloseWithError(upErr)
-				<-encDone
-				if encErr != nil {
-					return fail("ERR_ENCRYPT", encErr)
-				}
+			var ce *cmdErr
+			if errors.As(upErr, &ce) { // an encryption failure keeps its own code
+				return fail(ce.code, upErr)
 			}
 			return fail("ERR_UPLOAD", upErr)
 		}
@@ -1307,6 +1304,10 @@ func cmdDownload(destID, ref, outPath, opid string) {
 		printError("ERR_INVALID_REF", "Reference must be a positive message ID")
 		return
 	}
+	if strings.TrimSpace(outPath) == "" {
+		printError("ERR_INVALID_ARGS", "--out <path> is required (or --stdout)")
+		return
+	}
 	if err := validateTransferConfig(); err != nil {
 		printError("ERR_INVALID_ARGS", err.Error())
 		return
@@ -1318,10 +1319,7 @@ func cmdDownload(destID, ref, outPath, opid string) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), cfgOpTimeout())
-	defer cancel()
-
-	err = client.Run(ctx, func(ctx context.Context) error {
+	err = runTransfer(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
 		api := client.API()
 		status, err := client.Auth().Status(ctx)
 		if err != nil || status == nil || !status.Authorized {
@@ -1360,9 +1358,9 @@ func cmdDownload(destID, ref, outPath, opid string) {
 			if encrypted {
 				// age authenticates the ciphertext: a wrong key or any tampering fails
 				// decryptFile, so no separate plaintext digest check is needed.
-				if err := decryptFile(target, outPath); err != nil {
+				if err := decryptFile(ctx, target, outPath); err != nil {
 					_ = os.Remove(target)
-					return fail("ERR_DECRYPT", err)
+					return fail(decryptCode(ctx), err)
 				}
 				_ = os.Remove(target)
 			}
@@ -1405,7 +1403,7 @@ func cmdDownload(destID, ref, outPath, opid string) {
 		verified := false
 		want := expectedSHA(meta)
 		if want != "" {
-			got, hErr := computeSHA256(tmp)
+			got, hErr := computeSHA256(ctx, tmp)
 			if hErr != nil {
 				_ = os.Remove(tmp)
 				return fail("ERR_DOWNLOAD", hErr)
@@ -1424,9 +1422,9 @@ func cmdDownload(destID, ref, outPath, opid string) {
 				_ = os.Remove(tmp)
 				return fail("ERR_DECRYPT", errors.New("object is encrypted; set MTPROTO_STORE_AGE_PASSPHRASE or MTPROTO_STORE_AGE_IDENTITY"))
 			}
-			if err := decryptFile(tmp, outPath); err != nil {
+			if err := decryptFile(ctx, tmp, outPath); err != nil {
 				_ = os.Remove(tmp)
-				return fail("ERR_DECRYPT", err)
+				return fail(decryptCode(ctx), err)
 			}
 			_ = os.Remove(tmp)
 			printJSON(map[string]any{
@@ -1480,9 +1478,7 @@ func cmdDownloadStream(destID, ref, opid string) {
 		printErrStderr("ERR_CLIENT", err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), cfgOpTimeout())
-	defer cancel()
-	err = client.Run(ctx, func(ctx context.Context) error {
+	err = runTransfer(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
 		api := client.API()
 		status, err := client.Auth().Status(ctx)
 		if err != nil || status == nil || !status.Authorized {
@@ -1514,37 +1510,7 @@ func cmdDownloadStream(destID, ref, opid string) {
 			if idErr != nil {
 				return fail("ERR_DECRYPT", idErr)
 			}
-			pr, pw := io.Pipe()
-			var produceErr error
-			done := make(chan struct{})
-			go func() {
-				produceErr = produce(pw)
-				_ = pw.CloseWithError(produceErr)
-				close(done)
-			}()
-			r, dErr := age.Decrypt(pr, ids...)
-			if dErr != nil {
-				_ = pr.CloseWithError(dErr)
-				<-done
-				if produceErr != nil {
-					return produceErr
-				}
-				return fail("ERR_DECRYPT", dErr)
-			}
-			_, cErr := io.Copy(os.Stdout, r)
-			if cErr != nil {
-				// Unblock the producer (stuck in pw.Write once age stopped draining)
-				// so <-done cannot hang forever on a non-SIGPIPE stdout write error.
-				_ = pr.CloseWithError(cErr)
-			}
-			<-done
-			if produceErr != nil {
-				return produceErr
-			}
-			if cErr != nil {
-				return fail("ERR_DECRYPT", cErr)
-			}
-			return nil
+			return decryptStream(produce, os.Stdout, ids)
 		}
 
 		if isManifestMeta(meta) {
@@ -1607,9 +1573,7 @@ func cmdVerify(destID, ref string) {
 		printError("ERR_CLIENT", err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), cfgOpTimeout())
-	defer cancel()
-	err = client.Run(ctx, func(ctx context.Context) error {
+	err = runTransfer(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
 		api := client.API()
 		status, err := client.Auth().Status(ctx)
 		if err != nil || status == nil || !status.Authorized {
@@ -1773,9 +1737,7 @@ func cmdUsage(destID string) {
 		printError("ERR_CLIENT", err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), cfgOpTimeout())
-	defer cancel()
-	err = client.Run(ctx, func(ctx context.Context) error {
+	err = runTransfer(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
 		api := client.API()
 		status, err := client.Auth().Status(ctx)
 		if err != nil || status == nil || !status.Authorized {
@@ -2002,33 +1964,32 @@ func cmdDelete(destID string, refs []int) {
 			return fail("ERR_DELETE", errors.New("invalid channel peer"))
 		}
 		// Expand any manifest ref into its part ids so deleting an object removes its
-		// parts too, not just the manifest (best-effort; a ref we cannot inspect is
-		// still deleted directly).
-		toDelete := append([]int(nil), refs...)
+		// parts too, not just the manifest. A ref that is not a manifest, or whose
+		// manifest body is unreadable JSON, is deleted directly. A manifest that could
+		// not be fetched stops the delete: removing it would orphan its parts for good.
+		// Parts go first: if a batch fails, the manifest is still there to retry with.
+		var toDelete []int
 		for _, r := range refs {
-			if doc, meta, err := getDocByRef(ctx, api, peer, r); err == nil && isManifestMeta(meta) {
-				if m, err := manifestFromDoc(ctx, api, doc); err == nil {
-					for _, p := range m.Parts {
-						toDelete = append(toDelete, p.MessageID)
-					}
-				}
+			doc, meta, err := getDocByRef(ctx, api, peer, r)
+			if err != nil || !isManifestMeta(meta) {
+				continue
+			}
+			m, err := manifestFromDoc(ctx, api, doc)
+			if errors.Is(err, errManifestParse) {
+				continue
+			}
+			if err != nil {
+				return fail("ERR_DELETE", fmt.Errorf("read manifest %d: %w", r, err))
+			}
+			for _, p := range m.Parts {
+				toDelete = append(toDelete, p.MessageID)
 			}
 		}
-		toDelete = dedupInts(toDelete)
+		toDelete = dedupInts(append(toDelete, refs...))
 
-		affected, err := api.ChannelsDeleteMessages(ctx, &tg.ChannelsDeleteMessagesRequest{
-			Channel: &tg.InputChannel{
-				ChannelID:  inputChannel.ChannelID,
-				AccessHash: inputChannel.AccessHash,
-			},
-			ID: toDelete,
-		})
+		affectedCount, err := deleteMessages(ctx, api, inputChannel, toDelete)
 		if err != nil {
 			return fail("ERR_DELETE", err)
-		}
-		affectedCount := 0
-		if affected != nil {
-			affectedCount = affected.PtsCount
 		}
 		// `deleted` echoes the requested ids; `affected` is how many the server
 		// actually removed (ids that did not exist do not count), so a caller can

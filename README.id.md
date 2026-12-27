@@ -46,7 +46,8 @@ Tanpa Python, tanpa API bot, tanpa runtime eksternal. Satu biner Go statis yang 
 - Memecah berkas **berukuran berapa pun** ke beberapa dokumen yang diikat oleh sebuah manifest, sehingga batas per berkas tidak pernah membatasi satu objek, dan bagian-bagiannya disusun ulang serta diperiksa integritasnya saat diunduh.
 - Memverifikasi integritas dengan **sha256** tersimpan, yang diperiksa otomatis saat diunduh, dan perintah `verify` memeriksa ulang objek tersimpan tanpa mengunduhnya.
 - **Enkripsi sisi klien** opsional dengan [age](https://age-encryption.org) (ikut serta, nonaktif secara bawaan), menjaga payload tetap privat dari server.
-- Mengalirkan kembali unduhan, menampilkan daftar item tersimpan, menahan pembatasan FLOOD_WAIT, dan mencetak JSON yang dapat dibaca mesin ke stdout (kode keluar bukan nol saat terjadi galat) untuk memudahkan skrip.
+- Mengalirkan (**streaming**) objek langsung dari stdin (`upload --stdin`) atau ke stdout (`download --stdout`), sehingga produsen atau konsumen dapat menyalurkan data sebesar apa pun melalui `tar` tanpa menyimpannya dahulu di disk.
+- Menampilkan daftar item tersimpan, menahan pembatasan FLOOD_WAIT, dan mencetak JSON yang dapat dibaca mesin ke stdout (kode keluar bukan nol saat terjadi galat) untuk memudahkan skrip.
 
 Dibangun di atas [`gotd/td`](https://github.com/gotd/td) (MTProto murni Go).
 
@@ -112,12 +113,12 @@ Setiap perintah mencetak satu objek JSON ke stdout (`"ok": true | false`).
 | `MTPROTO_STORE_THREADS` | `4` | Thread transfer paralel |
 | `MTPROTO_STORE_PART_KB` | `512` | Ukuran bagian transfer, dalam KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (tidak ada) | Frasa sandi [age](https://age-encryption.org) opsional (simetris: mengenkripsi dan mendekripsi) |
-| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (tidak ada) | Membaca frasa sandi age dari berkas alih-alih lingkungan |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (tidak ada) | Membaca frasa sandi age dari berkas alih-alih lingkungan (menjaganya tetap di luar `/proc/<pid>/environ`) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (tidak ada) | Kunci publik age X25519 untuk mengenkripsi (asimetris) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (tidak ada) | Kunci rahasia age X25519, atau jalur ke salah satunya, untuk mendekripsi |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Batas waktu per operasi, dalam detik |
 
-**Catatan enkripsi:** Kanal Telegram tidak dienkripsi ujung-ke-ujung. Atur `MTPROTO_STORE_AGE_PASSPHRASE` (atau penerima) untuk menyimpan ciphertext, payload kemudian privat dari server, meskipun metadata keterangan (nama, ukuran) tidak. Jaga frasa sandi atau kunci tetap aman: tanpanya, objek terenkripsi tidak dapat dipulihkan.
+**Catatan enkripsi:** Kanal Telegram tidak dienkripsi ujung-ke-ujung. Atur `MTPROTO_STORE_AGE_PASSPHRASE` (atau `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, atau penerima) untuk menyimpan ciphertext, payload kemudian privat dari server, meskipun metadata keterangan (nama, ukuran) tidak. age adalah format terautentikasi, sehingga kunci yang salah atau perubahan apa pun membuat dekripsi gagal alih-alih menghasilkan byte yang rusak, dan tidak ada hash teks asli terpisah yang disimpan. Jaga frasa sandi atau kunci tetap aman: tanpanya, objek terenkripsi tidak dapat dipulihkan.
 
 **Catatan Ketentuan Layanan:** nilai bawaan yang tertanam meniru klien resmi Telegram Desktop. Untuk penerapan Anda sendiri, dapatkan dan atur `api_id` / `api_hash` Anda sendiri di <https://my.telegram.org> dan tinjau Ketentuan Layanan Telegram. Anda bertanggung jawab atas cara Anda menggunakan akun Anda.
 

@@ -46,7 +46,8 @@ Geen Python, geen bot-API, geen externe runtime. Een enkele statische Go-binary 
 - Splitst bestanden **van elke grootte** over meerdere documenten die door een manifest zijn verbonden, zodat de limiet per bestand nooit een enkel object beperkt, en onderdelen worden bij het downloaden weer samengevoegd en op integriteit gecontroleerd.
 - Verifieert de integriteit met een opgeslagen **sha256**, automatisch gecontroleerd bij het downloaden, en een `verify`-commando hercontroleert een opgeslagen object zonder het te downloaden.
 - Optionele **versleuteling aan de clientzijde** met [age](https://age-encryption.org) (optioneel, standaard uit), waardoor payloads privé blijven voor de server.
-- Streamt downloads terug, toont een lijst van opgeslagen items, weerstaat FLOOD_WAIT-beperking en drukt machineleesbare JSON af op stdout (niet-nul exitcode bij een fout) voor eenvoudig scripten.
+- **Streamt** een object rechtstreeks vanaf stdin (`upload --stdin`) of naar stdout (`download --stdout`), zodat een producent of consument willekeurig grote gegevens door `tar` kan leiden zonder ze eerst op schijf te zetten.
+- Toont een lijst van opgeslagen items, weerstaat FLOOD_WAIT-beperking en drukt machineleesbare JSON af op stdout (niet-nul exitcode bij een fout) voor eenvoudig scripten.
 
 Gebouwd op [`gotd/td`](https://github.com/gotd/td) (pure-Go MTProto).
 
@@ -112,12 +113,12 @@ Elk commando drukt één JSON-object af op stdout (`"ok": true | false`).
 | `MTPROTO_STORE_THREADS` | `4` | Parallelle overdrachtsthreads |
 | `MTPROTO_STORE_PART_KB` | `512` | Grootte van het overdrachtsonderdeel, in KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (geen) | Optionele [age](https://age-encryption.org)-wachtwoordzin (symmetrisch: versleutelt en ontsleutelt) |
-| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (geen) | Leest de age-wachtwoordzin uit een bestand in plaats van de omgeving |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (geen) | Leest de age-wachtwoordzin uit een bestand in plaats van de omgeving (houdt deze buiten `/proc/<pid>/environ`) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (geen) | age X25519-publieke sleutel(s) om naar te versleutelen (asymmetrisch) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (geen) | age X25519-geheime sleutel, of een pad daarnaartoe, om te ontsleutelen |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Time-out per bewerking, in seconden |
 
-**Opmerking over versleuteling:** Telegram-kanalen zijn niet end-to-end versleuteld. Stel `MTPROTO_STORE_AGE_PASSPHRASE` (of een ontvanger) in om cijfertekst op te slaan, de payload is dan privé voor de server, al geldt dat niet voor de bijschriftmetadata (naam, groottes). Bewaar de wachtwoordzin of sleutel veilig: zonder deze kunnen versleutelde objecten niet worden hersteld.
+**Opmerking over versleuteling:** Telegram-kanalen zijn niet end-to-end versleuteld. Stel `MTPROTO_STORE_AGE_PASSPHRASE` (of `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, of een ontvanger) in om cijfertekst op te slaan, de payload is dan privé voor de server, al geldt dat niet voor de bijschriftmetadata (naam, groottes). age is een geauthenticeerd formaat, dus bij een verkeerde sleutel of manipulatie mislukt de ontsleuteling in plaats van foutieve bytes op te leveren, en er wordt geen aparte hash van de leesbare tekst opgeslagen. Bewaar de wachtwoordzin of sleutel veilig: zonder deze kunnen versleutelde objecten niet worden hersteld.
 
 **Opmerking over de servicevoorwaarden:** de ingebouwde standaardwaarden emuleren de officiële Telegram Desktop-client. Verkrijg en stel voor je eigen implementaties je eigen `api_id` / `api_hash` in op <https://my.telegram.org> en bekijk de servicevoorwaarden van Telegram. Je bent zelf verantwoordelijk voor hoe je je account gebruikt.
 
@@ -170,6 +171,6 @@ Volledige documentatie staat in de [Wiki](https://github.com/VictorGabriel7Dev/m
 
 Telegram is een handelsmerk van Telegram FZ-LLC. MTProto is een protocol ontwikkeld door Telegram. Dit project is onafhankelijk en is niet gelieerd aan, goedgekeurd door of gesponsord door Telegram. Alle andere namen en handelsmerken zijn eigendom van hun respectieve eigenaren.
 
-## Tags
+## Labels
 
 `telegram` `mtproto` `gotd` `cloud-storage` `object-storage` `unlimited-storage` `cli` `golang` `static-binary` `cross-platform` `self-hosted` `file-storage` `chunked-upload` `encryption` `mtproto-store`

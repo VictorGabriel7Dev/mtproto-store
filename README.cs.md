@@ -46,7 +46,8 @@
 - Rozděluje soubory **libovolné velikosti** na více dokumentů propojených manifestem, takže strop na jeden soubor nikdy neomezuje jediný objekt, a části se při stahování znovu složí a ověří na integritu.
 - Ověřuje integritu pomocí uloženého **sha256**, kontrolovaného automaticky při stahování, a příkaz `verify` znovu ověří uložený objekt bez jeho stažení.
 - Volitelné **šifrování na straně klienta** pomocí [age](https://age-encryption.org) (dobrovolné, ve výchozím stavu vypnuté), což zachovává obsah soukromý před serverem.
-- Streamuje stahování zpět, vypisuje uložené položky, odolává omezování FLOOD_WAIT a tiskne strojově čitelný JSON na stdout (nenulový návratový kód při chybě) pro snadné skriptování.
+- **Streamuje** objekt přímo ze stdin (`upload --stdin`) nebo na stdout (`download --stdout`), takže producent či konzument může přes `tar` posílat libovolně velká data, aniž by je nejprve ukládal na disk.
+- Vypisuje uložené položky, odolává omezování FLOOD_WAIT a tiskne strojově čitelný JSON na stdout (nenulový návratový kód při chybě) pro snadné skriptování.
 
 Postaveno na [`gotd/td`](https://github.com/gotd/td) (čistý Go MTProto).
 
@@ -112,12 +113,12 @@ Každý příkaz vytiskne jediný objekt JSON na stdout (`"ok": true | false`).
 | `MTPROTO_STORE_THREADS` | `4` | Paralelní přenosová vlákna |
 | `MTPROTO_STORE_PART_KB` | `512` | Velikost přenosové části, v KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (žádné) | Volitelné heslo [age](https://age-encryption.org) (symetricky: šifruje i dešifruje) |
-| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (žádné) | Načte heslo age ze souboru místo z prostředí |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (žádné) | Načte heslo age ze souboru místo z prostředí (nedostane se tak do `/proc/<pid>/environ`) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (žádné) | Veřejný klíč(e) age X25519, pro který se šifruje (asymetricky) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (žádné) | Tajný klíč age X25519 nebo cesta k němu pro dešifrování |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Časový limit na operaci, v sekundách |
 
-**Poznámka k šifrování:** kanály Telegramu nejsou šifrovány end-to-end. Nastavte `MTPROTO_STORE_AGE_PASSPHRASE` (nebo příjemce), abyste ukládali šifrovaný text, obsah je pak soukromý před serverem, i když metadata popisku (název, velikosti) nikoli. Heslo nebo klíč uchovávejte v bezpečí: bez něj nelze zašifrované objekty obnovit.
+**Poznámka k šifrování:** kanály Telegramu nejsou šifrovány end-to-end. Nastavte `MTPROTO_STORE_AGE_PASSPHRASE` (nebo `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, nebo příjemce), abyste ukládali šifrovaný text, obsah je pak soukromý před serverem, i když metadata popisku (název, velikosti) nikoli. age je autentizovaný formát, takže při nesprávném klíči nebo jakékoli manipulaci dešifrování selže, místo aby vrátilo chybná data, a žádný samostatný otisk otevřeného textu se neukládá. Heslo nebo klíč uchovávejte v bezpečí: bez něj nelze zašifrované objekty obnovit.
 
 **Poznámka k podmínkám služby:** vestavěné výchozí hodnoty emulují oficiálního klienta Telegram Desktop. Pro vlastní nasazení získejte a nastavte vlastní `api_id` / `api_hash` na <https://my.telegram.org> a prostudujte si podmínky služby Telegramu. Nesete odpovědnost za to, jak svůj účet používáte.
 

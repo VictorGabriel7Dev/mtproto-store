@@ -35,7 +35,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"time"
 
 	"github.com/gotd/td/telegram/downloader"
 	"github.com/gotd/td/telegram/uploader"
@@ -153,6 +152,41 @@ func sendDoc(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, inFile
 	return id, nil
 }
 
+// maxDeleteBatch is the most message ids Telegram takes in one delete request.
+const maxDeleteBatch = 100
+
+// deleteMessages deletes ids from the channel in batches and returns the total
+// affected count. It stops at the first failing batch.
+func deleteMessages(ctx context.Context, api *tg.Client, ch *tg.InputPeerChannel, ids []int) (int, error) {
+	total := 0
+	for start := 0; start < len(ids); start += maxDeleteBatch {
+		end := min(start+maxDeleteBatch, len(ids))
+		res, err := api.ChannelsDeleteMessages(ctx, &tg.ChannelsDeleteMessagesRequest{
+			Channel: &tg.InputChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash},
+			ID:      ids[start:end],
+		})
+		if err != nil {
+			return total, err
+		}
+		total += res.PtsCount
+	}
+	return total, nil
+}
+
+// rollbackParts best-effort deletes the parts of an aborted split. The usual cause is
+// the operation deadline, so it runs on a detached context; the connection itself
+// outlives that deadline by rollbackGrace (see runTransfer), otherwise the delete
+// would have no transport left to travel on.
+func rollbackParts(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, posted []int) {
+	ch, ok := peer.(*tg.InputPeerChannel)
+	if !ok || len(posted) == 0 {
+		return
+	}
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
+	defer cancel()
+	_, _ = deleteMessages(cctx, api, ch, posted)
+}
+
 // uploadLargeFile stores a file above the size ceiling as part documents plus a
 // manifest document, and returns the manifest message id (the caller's handle)
 // and the number of parts.
@@ -167,21 +201,11 @@ func uploadLargeFile(ctx context.Context, api *tg.Client, u *uploader.Uploader, 
 	// hidden from list-remote (isPartMeta) and would leak storage invisibly. On any
 	// failure before the manifest lands, best-effort delete the parts already posted.
 	var posted []int
-	if ch, ok := peer.(*tg.InputPeerChannel); ok {
-		defer func() {
-			if err != nil && len(posted) > 0 {
-				// Detach from ctx: the dominant failure is ctx deadline/cancel on a
-				// large/slow upload, and reusing the dead ctx would make this cleanup a
-				// silent no-op, leaking the orphan parts it exists to remove.
-				cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-				defer cancel()
-				_, _ = api.ChannelsDeleteMessages(cctx, &tg.ChannelsDeleteMessagesRequest{
-					Channel: &tg.InputChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash},
-					ID:      posted,
-				})
-			}
-		}()
-	}
+	defer func() {
+		if err != nil {
+			rollbackParts(ctx, api, peer, posted)
+		}
+	}()
 
 	bounds := chunkBoundaries(size, cfgChunkSize())
 	parts := make([]manifestPart, 0, len(bounds))
@@ -294,21 +318,14 @@ func drainChunkToTemp(r io.Reader, chunkSize int64, whole io.Writer) (tmpPath st
 // failure before the manifest lands it best-effort removes the orphan parts.
 func uploadStream(ctx context.Context, api *tg.Client, u *uploader.Uploader, peer tg.InputPeerClass, r io.Reader, name, label, opid string, encrypted bool, plainSize func() int64) (manifestID int, partCount int, size int64, err error) {
 	var posted []int
-	if ch, ok := peer.(*tg.InputPeerChannel); ok {
-		defer func() {
-			if err != nil && len(posted) > 0 {
-				// Detach from ctx: the dominant failure is ctx deadline/cancel on a
-				// large/slow upload, and reusing the dead ctx would make this cleanup a
-				// silent no-op, leaking the orphan parts it exists to remove.
-				cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-				defer cancel()
-				_, _ = api.ChannelsDeleteMessages(cctx, &tg.ChannelsDeleteMessagesRequest{
-					Channel: &tg.InputChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash},
-					ID:      posted,
-				})
-			}
-		}()
-	}
+	defer func() {
+		if err != nil {
+			rollbackParts(ctx, api, peer, posted)
+		}
+	}()
+
+	r, release := interruptible(ctx, r)
+	defer release()
 
 	chunkSize := cfgChunkSize()
 	whole := sha256.New()
@@ -319,6 +336,10 @@ func uploadStream(ctx context.Context, api *tg.Client, u *uploader.Uploader, pee
 		tmpPath, n, partSHA, eof, derr := drainChunkToTemp(r, chunkSize, whole)
 		if derr != nil {
 			return 0, 0, 0, fmt.Errorf("read stream chunk %d: %w", idx, derr)
+		}
+		if n == 0 && idx == 0 {
+			_ = os.Remove(tmpPath)
+			return 0, 0, 0, errEmptyObject
 		}
 		if n == 0 && idx > 0 {
 			// Stream ended exactly on a chunk boundary: no trailing empty part.
@@ -433,6 +454,13 @@ func verifyManifest(ctx context.Context, api *tg.Client, peer tg.InputPeerClass,
 	return computedSHA == m.SHA256, computedSHA, nil
 }
 
+// errEmptyObject refuses a zero-byte object up front: Telegram accepts a document of at
+// least one part, so the upload would only fail later with an opaque server error.
+var errEmptyObject = errors.New("nothing to store: Telegram cannot hold a zero-byte object (encrypting it makes it non-empty)")
+
+// errManifestParse marks a manifest that was fetched but is not valid JSON.
+var errManifestParse = errors.New("manifest is not valid JSON")
+
 // maxManifestBytes caps the manifest document streamed into memory, so a tampered or
 // oversized manifest (a shared channel is attacker-writable) cannot exhaust RAM. A
 // real manifest, even for a multi-terabyte object, is only a few MB of JSON, so this
@@ -463,7 +491,7 @@ func manifestFromDoc(ctx context.Context, api *tg.Client, doc *tg.Document) (fil
 	}
 	var m fileManifest
 	if err := json.Unmarshal(cw.buf.Bytes(), &m); err != nil {
-		return fileManifest{}, err
+		return fileManifest{}, fmt.Errorf("%w: %w", errManifestParse, err)
 	}
 	return m, nil
 }

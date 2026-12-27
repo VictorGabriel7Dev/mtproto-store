@@ -61,7 +61,7 @@ Authenticates as a **bot** instead of a user account. **Limited mode:** a bot ca
 Reports whether a usable, authenticated session exists. **The authentication gate is the `is_auth` boolean, not the presence of `user`.**
 - **Not authenticated:** `{ "ok": true, "is_auth": false }` (no `user` / `channel` fields)
 - **Authenticated:** `{ "ok": true, "is_auth": true, "user": { "id": <int>, "first_name": "…", "username": "…", "phone": "…" }, "channel": { "id": "-100…", "title": "…" } | null }`
-- **Errors:** `ERR_CLIENT`
+- **Errors:** `ERR_CLIENT` (also when the server cannot be reached: that is never reported as `is_auth: false`)
 
 > The `user` object is `{ id, first_name, username, phone }` wherever it appears (here and in `sign-in`). Only `check-auth` carries `is_auth`; a successful `sign-in` implies authentication.
 
@@ -74,8 +74,9 @@ Resolves the private storage channel, in this order: (1) `--channel-id` pins a s
 ### `upload --dir <path> [--dest telegram] [--opid <id>]`
 Uploads every file in the directory `<path>` as chunked documents into the storage channel. `--opid`, if given, makes the command write progress to `logs/progress-<opid>.json` (percent/phase), so a host can poll a long transfer.
 If `MTPROTO_STORE_LABEL` is set, its value is stored as `label` in each uploaded item's caption metadata (the `meta` that `list-remote` returns), so a host can attach a human-readable name without putting it in the file name. Unset: no `label` key, exactly as before.
-A file larger than the per-file ceiling (`MTPROTO_STORE_CHUNK_MB`, default 1900 MiB) is split into part documents plus a manifest document; the manifest's `message_id` is the handle, and its `uploaded` entry carries `"parts": <int>`. Optional client-side encryption is opt-in (off by default, byte-identical): set `MTPROTO_STORE_AGE_PASSPHRASE` (symmetric) or `MTPROTO_STORE_AGE_RECIPIENT` (age X25519 public key) to store ciphertext; the caption records `encrypted:true` and the plaintext size (`plain_size`). No plaintext digest is stored (age is authenticated, so decryption fails closed on tampering; a cleartext plaintext hash would be a confirmation oracle). `size` is the stored (ciphertext, when encrypted) byte count. See README for the full environment table.
+A file larger than the per-file ceiling (`MTPROTO_STORE_CHUNK_MB`, default 1900 MiB) is split into part documents plus a manifest document; the manifest's `message_id` is the handle, and its `uploaded` entry carries `"parts": <int>`. Optional client-side encryption is opt-in (off by default, byte-identical): set `MTPROTO_STORE_AGE_PASSPHRASE` (symmetric, or `MTPROTO_STORE_AGE_PASSPHRASE_FILE` to read it from a file) or `MTPROTO_STORE_AGE_RECIPIENT` (age X25519 public key) to store ciphertext. Once any of them is set, a key that cannot be used (a missing or empty passphrase file, a malformed recipient) fails with `ERR_ENCRYPT` and nothing is stored unencrypted; the caption records `encrypted:true` and the plaintext size (`plain_size`). No plaintext digest is stored (age is authenticated, so decryption fails closed on tampering; a cleartext plaintext hash would be a confirmation oracle). `size` is the stored (ciphertext, when encrypted) byte count. See README for the full environment table.
 - **Success:** `{ "ok": true, "uploaded": [ { "name": "<file>", "size": <bytes>, "sha256": "<hex>", "message_id": <int>, "encrypted": <bool>, "parts"?: <int> }, … ] }` (empty `[]` if the directory held no regular files)
+- **Empty file:** Telegram does not store a zero-byte document. Without encryption, a directory holding one is refused with `ERR_UPLOAD` before anything is sent (the same goes for an empty stdin in the streaming variant). With encryption on the ciphertext is never empty, so it uploads.
 - **Partial failure:** `{ "ok": false, "code": "ERR_UPLOAD"|"ERR_ENCRYPT", "message": "…", "uploaded": [ … ] }` carries the items that already landed, so a host can reconcile the partial batch.
 - **Errors:** `ERR_INVALID_ARGS`, `ERR_NO_FILES`, `ERR_NOT_AUTH`, `ERR_ENCRYPT`, `ERR_UPLOAD`, `ERR_CLIENT`
 
@@ -149,7 +150,7 @@ Prints the build version and commit, stamped at build time (`dev`/`none` for a p
 | `ERR_META` | Could not fetch the object's metadata |
 | `ERR_ENCRYPT` | Could not encrypt the payload (bad age recipient or passphrase) |
 | `ERR_DECRYPT` | Object is encrypted and could not be decrypted (missing or wrong key) |
-| `ERR_DELETE` | Deleting one or more messages failed |
+| `ERR_DELETE` | Deleting one or more messages failed, or a manifest's part list could not be fetched (nothing was deleted, retry) |
 | `ERR_CLIENT` | MTProto client could not be created or connected |
 
 ## Notes for integrators
@@ -157,4 +158,5 @@ Prints the build version and commit, stamped at build time (`dev`/`none` for a p
 - Treat `message_id` as the opaque handle for a stored item; pass it back as `--ref` to download.
 - `init-storage` is idempotent: it reuses an existing tagged channel, so it is safe to call on every startup.
 - Progress files (`--opid`) are best-effort and may lag; the authoritative result is the final JSON on stdout.
-- The process is cancellable by the host (SIGTERM/SIGKILL); a partial upload leaves no success JSON.
+- The process is cancellable by the host. On SIGTERM (or Ctrl+C) an upload stops, deletes the parts it already posted, removes its temp files and reports the failure (`ok: false`, non-zero exit). A `download`, `verify` or `usage` stops the same way and removes its temp file. A second signal terminates it immediately. SIGKILL cannot clean up.
+- `MTPROTO_STORE_TIMEOUT_SEC` bounds the transfer, including the wait for data on stdin. A transfer that runs out of time fails with its own code (`ERR_UPLOAD`, `ERR_DOWNLOAD`, `ERR_VERIFY`, `ERR_LIST`), not `ERR_CLIENT`. An upload that times out or is stopped may stay up to 45 seconds longer for that cleanup, so give an external watchdog that margin.

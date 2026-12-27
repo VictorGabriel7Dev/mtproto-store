@@ -39,7 +39,9 @@ Aşağıdaki iletişim adreslerinden herhangi biri aracılığıyla özel olarak
 ## İşleme notları
 
 - Yerel oturum dosyası hassas bir kimlik bilgisidir: onu okuyabilen herkes, parola veya 2FA istemi olmadan hesabı denetler. Sızan bir oturumu tam bir hesap ele geçirilmesi olarak değerlendirin ve onu geçersiz kılmak için oturumu kapatın.
-- Telegram kanalları uçtan uca şifreli değildir. İsteğe bağlı age şifrelemesi veriyi sunucudan korur, ancak başlık üstverisi (ad, boyutlar) şifrelenmez.
+- Telegram kanalları uçtan uca şifreli değildir. İsteğe bağlı age şifrelemesi veriyi sunucudan korur, ancak başlık üstverisi (ad, boyutlar) şifrelenmez. age kimlik doğrulamalıdır, bu nedenle saklanan şifreli metnin kurcalanması yanlış metin üretmek yerine şifre çözmeyi başarısız kılar. Başlıkta düz metnin özeti saklanmaz.
+- **Şifrelenmemiş** bir nesnenin bütünlüğü, başlığında kayıtlı `sha256` değerine dayanır ve kanala gönderi yapabilen herkes bu değeri de yazabilir. Bu, amaçlanan model (yalnızca sizin denetlediğiniz özel bir kanal) için yeterlidir. Kanal başkalarıyla paylaşılıyorsa başlıktaki sha256 yerine age şifrelemesine (kimlik doğrulamasına) güvenin ve nesne adları ile boyutlarını tüm kanal üyelerine görünür kabul edin.
+- `MTPROTO_STORE_AGE_PASSPHRASE` / `MTPROTO_STORE_AGE_IDENTITY` ile verilen bir parola veya kimlik, süreci inceleyebilen herkes tarafından süreç ortamında (`/proc/<pid>/environ`) okunabilir. Paylaşılan bir makinede `MTPROTO_STORE_AGE_PASSPHRASE_FILE` ya da bir kimlik dosyası tercih edin.
 
 ## İletişim
 

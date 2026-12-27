@@ -39,7 +39,9 @@ Laporkan secara pribadi melalui salah satu kontak di bawah. Mohon jangan membuka
 ## Catatan penanganan
 
 - Berkas sesi lokal adalah kredensial sensitif: siapa pun yang dapat membacanya mengendalikan akun itu, tanpa permintaan kata sandi atau 2FA. Perlakukan sesi yang bocor sebagai kompromi akun penuh dan keluar untuk membatalkannya.
-- Kanal Telegram tidak terenkripsi ujung-ke-ujung. Enkripsi age opsional melindungi muatan dari server, tetapi metadata keterangan (nama, ukuran) tidak dienkripsi.
+- Kanal Telegram tidak terenkripsi ujung-ke-ujung. Enkripsi age opsional melindungi muatan dari server, tetapi metadata keterangan (nama, ukuran) tidak dienkripsi. age terautentikasi, sehingga mengubah ciphertext yang tersimpan membuat dekripsi gagal alih-alih menghasilkan teks yang salah. Tidak ada hash teks asli yang disimpan di keterangan.
+- Integritas objek yang **tidak dienkripsi** bergantung pada `sha256` yang tercatat di keterangannya, yang juga dapat ditulis oleh siapa pun yang bisa memposting ke kanal. Ini memadai untuk model yang dimaksud (kanal privat yang hanya Anda kendalikan). Jika kanal dibagikan, andalkan enkripsi age (autentikasinya), bukan sha256 di keterangan, dan anggap nama serta ukuran objek terlihat oleh semua anggota kanal.
+- Frasa sandi atau identitas yang diberikan melalui `MTPROTO_STORE_AGE_PASSPHRASE` / `MTPROTO_STORE_AGE_IDENTITY` dapat dibaca di lingkungan proses (`/proc/<pid>/environ`) oleh siapa pun yang dapat memeriksanya. Pada mesin bersama, gunakan `MTPROTO_STORE_AGE_PASSPHRASE_FILE` atau berkas identitas.
 
 ## Kontak
 

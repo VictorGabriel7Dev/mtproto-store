@@ -46,7 +46,8 @@ Python yok, bot API yok, harici çalışma zamanı yok. MTProto üzerinden bir T
 - **Herhangi bir boyuttaki** dosyaları bir manifest ile bağlanan birden fazla belgeye böler, böylece dosya başına üst sınır tek bir nesneyi asla kısıtlamaz, parçalar indirme sırasında yeniden birleştirilir ve bütünlükleri doğrulanır.
 - Depolanan bir **sha256** ile bütünlüğü doğrular, bu indirmede otomatik olarak denetlenir, ayrıca bir `verify` komutu depolanan bir nesneyi indirmeden yeniden denetler.
 - [age](https://age-encryption.org) ile isteğe bağlı **istemci tarafı şifreleme** (tercihe bağlı, varsayılan olarak kapalı), yükleri sunucudan gizli tutar.
-- İndirmeleri geri akışla aktarır, depolanan öğeleri listeler, FLOOD_WAIT kısıtlamasına direnir ve kolay betik yazımı için stdout'a makine tarafından okunabilir JSON yazar (hata durumunda sıfır olmayan çıkış kodu).
+- Bir nesneyi doğrudan stdin'den (`upload --stdin`) alarak veya stdout'a (`download --stdout`) vererek **akış** hâlinde aktarır, böylece bir üretici ya da tüketici çok büyük verileri önce diske yazmadan `tar` üzerinden geçirebilir.
+- Depolanan öğeleri listeler, FLOOD_WAIT kısıtlamasına direnir ve kolay betik yazımı için stdout'a makine tarafından okunabilir JSON yazar (hata durumunda sıfır olmayan çıkış kodu).
 
 [`gotd/td`](https://github.com/gotd/td) (saf Go MTProto) üzerine kurulmuştur.
 
@@ -112,12 +113,12 @@ Her komut, stdout'a tek bir JSON nesnesi yazar (`"ok": true | false`).
 | `MTPROTO_STORE_THREADS` | `4` | Paralel aktarım iş parçacıkları |
 | `MTPROTO_STORE_PART_KB` | `512` | Aktarım parça boyutu, KiB cinsinden |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (yok) | İsteğe bağlı [age](https://age-encryption.org) parolası (simetrik: şifreler ve şifre çözer) |
-| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (yok) | age parolasını ortam yerine bir dosyadan okur |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (yok) | age parolasını ortam yerine bir dosyadan okur (parolayı `/proc/<pid>/environ` dışında tutar) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (yok) | Şifrelemek için age X25519 genel anahtar(lar)ı (asimetrik) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (yok) | Şifre çözmek için age X25519 gizli anahtarı veya ona giden bir yol |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | İşlem başına zaman aşımı, saniye cinsinden |
 
-**Şifreleme notu:** Telegram kanalları uçtan uca şifreli değildir. Şifreli metin depolamak için `MTPROTO_STORE_AGE_PASSPHRASE` (veya bir alıcı) ayarlayın, yük o zaman sunucudan gizlidir, ancak başlık meta verisi (ad, boyutlar) değildir. Parolayı veya anahtarı güvende tutun: onsuz, şifrelenmiş nesneler kurtarılamaz.
+**Şifreleme notu:** Telegram kanalları uçtan uca şifreli değildir. Şifreli metin depolamak için `MTPROTO_STORE_AGE_PASSPHRASE` (veya `MTPROTO_STORE_AGE_PASSPHRASE_FILE` ya da bir alıcı) ayarlayın, yük o zaman sunucudan gizlidir, ancak başlık meta verisi (ad, boyutlar) değildir. age kimliği doğrulanmış bir biçimdir, bu nedenle yanlış anahtar veya herhangi bir kurcalama bozuk bayt üretmek yerine şifre çözmeyi başarısız kılar ve düz metnin ayrı bir özeti saklanmaz. Parolayı veya anahtarı güvende tutun: onsuz, şifrelenmiş nesneler kurtarılamaz.
 
 **Hizmet Şartları notu:** yerleşik varsayılanlar resmi Telegram Desktop istemcisini taklit eder. Kendi dağıtımlarınız için <https://my.telegram.org> adresinden kendi `api_id` / `api_hash` değerinizi edinip ayarlayın ve Telegram'ın Hizmet Şartları'nı inceleyin. Hesabınızı nasıl kullandığınızdan siz sorumlusunuz.
 

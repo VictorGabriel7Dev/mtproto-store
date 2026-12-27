@@ -46,7 +46,8 @@ Inget Python, inget bot-API, ingen extern körmiljö. En enda statisk Go-binär 
 - Delar upp filer **av valfri storlek** över flera dokument som binds samman av ett manifest, så att taket per fil aldrig begränsar ett enskilt objekt, och delarna sätts ihop igen och integritetskontrolleras vid nedladdning.
 - Verifierar integriteten med en lagrad **sha256**, kontrollerad automatiskt vid nedladdning, och kommandot `verify` kontrollerar ett lagrat objekt på nytt utan att ladda ner det.
 - Valfri **klientsidig kryptering** med [age](https://age-encryption.org) (tillval, av som standard), som håller nyttolasterna privata från servern.
-- Strömmar tillbaka nedladdningar, listar lagrade objekt, står emot FLOOD_WAIT-strypning och skriver ut maskinläsbar JSON på stdout (nollskild avslutningskod vid fel) för enkel skriptning.
+- **Strömmar** ett objekt direkt från stdin (`upload --stdin`) eller till stdout (`download --stdout`), så att en producent eller konsument kan skicka godtyckligt stora data genom `tar` utan att först lagra dem på disk.
+- Listar lagrade objekt, står emot FLOOD_WAIT-strypning och skriver ut maskinläsbar JSON på stdout (nollskild avslutningskod vid fel) för enkel skriptning.
 
 Byggd på [`gotd/td`](https://github.com/gotd/td) (ren Go-MTProto).
 
@@ -112,12 +113,12 @@ Varje kommando skriver ut ett enda JSON-objekt till stdout (`"ok": true | false`
 | `MTPROTO_STORE_THREADS` | `4` | Parallella överföringstrådar |
 | `MTPROTO_STORE_PART_KB` | `512` | Överföringens delstorlek, i KiB |
 | `MTPROTO_STORE_AGE_PASSPHRASE` | (ingen) | Valfri [age](https://age-encryption.org)-lösenfras (symmetrisk: krypterar och dekrypterar) |
-| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (ingen) | Läser age-lösenfrasen från en fil i stället för miljön |
+| `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (ingen) | Läser age-lösenfrasen från en fil i stället för miljön (håller den borta från `/proc/<pid>/environ`) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (ingen) | age X25519-publik(a) nyckel(nycklar) att kryptera till (asymmetriskt) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (ingen) | age X25519-hemlig nyckel, eller en sökväg till en, för att dekryptera |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Tidsgräns per operation, i sekunder |
 
-**Krypteringsnot:** Telegram-kanaler är inte totalsträckskrypterade. Ange `MTPROTO_STORE_AGE_PASSPHRASE` (eller en mottagare) för att lagra chiffertext, så är nyttolasten privat från servern, men bildtextens metadata (namn, storlekar) är det inte. Håll lösenfrasen eller nyckeln säker: utan den kan krypterade objekt inte återställas.
+**Krypteringsnot:** Telegram-kanaler är inte totalsträckskrypterade. Ange `MTPROTO_STORE_AGE_PASSPHRASE` (eller `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, eller en mottagare) för att lagra chiffertext, så är nyttolasten privat från servern, men bildtextens metadata (namn, storlekar) är det inte. age är ett autentiserat format, så en felaktig nyckel eller manipulation gör att dekrypteringen misslyckas i stället för att ge felaktiga byte, och ingen separat hash av klartexten lagras. Håll lösenfrasen eller nyckeln säker: utan den kan krypterade objekt inte återställas.
 
 **Villkor för tjänsten (not):** de inbyggda standardvärdena emulerar den officiella Telegram Desktop-klienten. För dina egna driftsättningar, skaffa och ange ditt eget `api_id` / `api_hash` på <https://my.telegram.org> och läs igenom Telegrams användarvillkor. Du är ansvarig för hur du använder ditt konto.
 

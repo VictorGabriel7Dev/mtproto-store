@@ -32,7 +32,7 @@ mtproto-store est conçu pour être piloté par des scripts et des agents, pas s
 
 ## Le contrat en un paragraphe
 
-Chaque commande imprime exactement un objet JSON sur stdout et rien d'autre. L'objet porte toujours un booléen `ok`. En cas de succès, `ok` vaut `true` et les champs spécifiques à la commande sont présents. En cas d'échec, `ok` vaut `false`, un code `error` stable et un `message` humain sont définis, et le processus se termine avec un code non nul. Parsez stdout comme du JSON, branchez selon `ok`, et ne faites jamais de scraping du texte humain.
+Chaque commande imprime exactement un objet JSON sur stdout et rien d'autre. L'objet porte toujours un booléen `ok`. En cas de succès, `ok` vaut `true` et les champs spécifiques à la commande sont présents. En cas d'échec, `ok` vaut `false`, un code `code` stable et un `message` humain sont définis, et le processus se termine avec un code non nul. Parsez stdout comme du JSON, branchez selon `ok`, et ne faites jamais de scraping du texte humain. La seule exception est `download --stdout` : cette commande écrit les octets de l'objet sur stdout, n'imprime aucun JSON en cas de succès et envoie l'objet d'erreur sur stderr.
 
 ## Le piloter en toute sécurité
 

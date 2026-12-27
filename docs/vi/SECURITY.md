@@ -39,7 +39,9 @@ Hãy báo cáo riêng tư qua bất kỳ đầu mối liên hệ nào bên dư�
 ## Ghi chú xử lý
 
 - Tệp phiên cục bộ là một thông tin xác thực nhạy cảm: bất kỳ ai đọc được nó đều kiểm soát tài khoản, mà không có lời nhắc mật khẩu hay 2FA nào. Hãy coi một phiên bị rò rỉ là việc tài khoản bị xâm phạm hoàn toàn và đăng xuất để vô hiệu hóa nó.
-- Các kênh Telegram không được mã hóa đầu cuối. Mã hóa age tùy chọn bảo vệ dữ liệu khỏi máy chủ, nhưng siêu dữ liệu chú thích (tên, kích thước) thì không được mã hóa.
+- Các kênh Telegram không được mã hóa đầu cuối. Mã hóa age tùy chọn bảo vệ dữ liệu khỏi máy chủ, nhưng siêu dữ liệu chú thích (tên, kích thước) thì không được mã hóa. age có xác thực, nên việc can thiệp vào bản mã đã lưu sẽ khiến giải mã thất bại thay vì trả về nội dung sai. Không có mã băm nào của bản rõ được lưu trong chú thích.
+- Tính toàn vẹn của một đối tượng **không mã hóa** dựa vào `sha256` ghi trong chú thích, mà bất kỳ ai được đăng vào kênh cũng có thể ghi. Điều này phù hợp với mô hình dự kiến (một kênh riêng tư chỉ bạn kiểm soát). Nếu kênh được chia sẻ, hãy dựa vào mã hóa age (tính xác thực của nó) thay vì sha256 trong chú thích, và coi tên cùng kích thước đối tượng là hiển thị với mọi thành viên kênh.
+- Cụm mật khẩu hoặc danh tính truyền qua `MTPROTO_STORE_AGE_PASSPHRASE` / `MTPROTO_STORE_AGE_IDENTITY` có thể bị đọc trong môi trường tiến trình (`/proc/<pid>/environ`) bởi bất kỳ ai có thể kiểm tra tiến trình đó. Trên máy dùng chung, hãy ưu tiên `MTPROTO_STORE_AGE_PASSPHRASE_FILE` hoặc một tệp danh tính.
 
 ## Liên hệ
 

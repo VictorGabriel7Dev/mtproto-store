@@ -39,7 +39,9 @@ Melde sie privat über einen der Kontakte unten. Bitte öffne kein öffentliches
 ## Hinweise zur Handhabung
 
 - Die lokale Sitzungsdatei ist eine sensible Zugangsinformation: wer sie lesen kann, kontrolliert das Konto, ohne Abfrage von Passwort oder 2FA. Behandle eine geleakte Sitzung als vollständige Kompromittierung des Kontos und melde dich ab (logout), um sie ungültig zu machen.
-- Telegram-Kanäle sind nicht Ende-zu-Ende-verschlüsselt. Die optionale age-Verschlüsselung schützt den Inhalt vor dem Server, aber die Metadaten der Beschriftung (Name, Größen) sind nicht verschlüsselt.
+- Telegram-Kanäle sind nicht Ende-zu-Ende-verschlüsselt. Die optionale age-Verschlüsselung schützt den Inhalt vor dem Server, aber die Metadaten der Beschriftung (Name, Größen) sind nicht verschlüsselt. age ist authentifiziert, daher schlägt die Entschlüsselung bei manipuliertem Chiffretext fehl, statt falschen Klartext zu liefern. In der Beschriftung wird kein Klartext-Hash gespeichert.
+- Die Integrität eines **unverschlüsselten** Objekts beruht auf dem `sha256` in seiner Beschriftung, den auch jeder schreiben könnte, der im Kanal posten darf. Für das vorgesehene Modell (ein privater Kanal, den nur du kontrollierst) genügt das. Wird ein Kanal mit anderen geteilt, verlasse dich auf die age-Verschlüsselung (deren Authentifizierung) statt auf den sha256 der Beschriftung, und betrachte Namen und Größen der Objekte als für alle Kanalmitglieder sichtbar.
+- Eine über `MTPROTO_STORE_AGE_PASSPHRASE` / `MTPROTO_STORE_AGE_IDENTITY` übergebene Passphrase oder Identität ist in der Prozessumgebung (`/proc/<pid>/environ`) für jeden lesbar, der den Prozess einsehen kann. Verwende auf einem gemeinsam genutzten Rechner lieber `MTPROTO_STORE_AGE_PASSPHRASE_FILE` oder eine Identitätsdatei.
 
 ## Kontakte
 
