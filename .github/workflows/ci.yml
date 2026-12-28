@@ -53,6 +53,9 @@ jobs:
         run: go vet ./...
       - name: go test
         run: go test ./...
+      # armv7 and 386 are released too, and some faults only show on 32-bit.
+      - name: go test (32-bit)
+        run: GOARCH=386 CGO_ENABLED=0 go test ./...
       - name: go mod verify
         run: go mod verify
       - name: contract + branding + i18n guard

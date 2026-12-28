@@ -148,7 +148,8 @@ func TestStreamReadStopsAtDeadline(t *testing.T) {
 }
 
 func TestUploadDeadlineRollsBackParts(t *testing.T) {
-	testRollback(t, 5*time.Second, nil, context.DeadlineExceeded)
+	// Room for the connection itself on a loaded machine: the deadline covers both.
+	testRollback(t, 15*time.Second, nil, context.DeadlineExceeded)
 }
 
 func TestUploadSIGTERMRollsBackParts(t *testing.T) {

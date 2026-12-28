@@ -47,6 +47,9 @@ jobs:
         run: go vet ./...
       - name: go test
         run: go test ./...
+      # armv7 and 386 are released too, and some faults only show on 32-bit.
+      - name: go test (32-bit)
+        run: GOARCH=386 CGO_ENABLED=0 go test ./...
       - name: go mod verify
         run: go mod verify
       - name: contract + branding + i18n guard
@@ -133,7 +136,7 @@ jobs:
           cat SHA256SUMS.txt
       - name: Release notes from CHANGELOG
         run: |
-          # STANDARDS 22: the release body is the curated CHANGELOG section for this tag,
+          # The release body is the curated CHANGELOG section for this tag,
           # never commit-derived auto-notes.
           tag="${GITHUB_REF_NAME}"
           awk -v t="$tag" '$0 ~ "^## "t"([ ]|$)" {f=1;print;next} /^## /{f=0} f' CHANGELOG.md > notes.md

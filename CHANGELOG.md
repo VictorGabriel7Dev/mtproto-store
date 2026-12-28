@@ -30,6 +30,14 @@
 
 All notable changes to mtproto-store are documented here.
 
+## v1.4.3 - 2026-12-28
+
+Fixes the 32-bit builds. Commands, flags, JSON shapes and stored objects are unchanged.
+
+- **The 32-bit binaries (`linux-armv7` and `linux-386`) work again.** They crashed with `panic: unaligned 64-bit atomic operation` as soon as they connected to Telegram, so every command that needs the network failed. The fault was in the MTProto library and is fixed by updating it. If you use a 32-bit build, update.
+- **MTProto library updated (gotd/td v0.164.1 to v0.180.0).** A part whose connection drops mid-download is requested again on a new connection, and the client now reports a Telegram Desktop version that matches the protocol layer it speaks. Existing sessions keep working.
+- **CI runs the tests as 32-bit too**, so a fault like this one stops a release. Building from source now needs Go 1.26.
+
 ## v1.4.2 - 2026-12-27
 
 Bug fixes across the whole tool, including one that affects encryption. It also corrects three v1.4.1 fixes that did not hold up. Commands, flags and JSON shapes are unchanged. Some failures now carry a more precise error code.
