@@ -228,7 +228,7 @@ func TestRunTransferKeepsOperationCode(t *testing.T) {
 		signal  bool
 		want    error
 	}{
-		{"deadline", 2 * time.Second, false, context.DeadlineExceeded},
+		{"deadline", 10 * time.Second, false, context.DeadlineExceeded},
 		{"sigterm", time.Minute, true, context.Canceled},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

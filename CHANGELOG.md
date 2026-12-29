@@ -30,6 +30,14 @@
 
 All notable changes to mtproto-store are documented here.
 
+## v1.5.1 - 2026-12-29
+
+Protects the login when two commands overlap. Commands, flags, JSON shapes and stored objects are unchanged.
+
+- **Two commands at the same time can no longer replace a valid session.** The session file was emptied before each save, so a command that read it at that moment found no session, created a new one and saved it over the valid one. The account then looked logged out. The file is now replaced in one step, and flushed to disk so that a power cut cannot leave it empty.
+- **The saved channel, the login state and the progress file get the same protection.** They were replaced in one step, but two commands shared the same temporary file.
+- **`logout` also removes temporary copies of the session** that a killed command may have left.
+
 ## v1.5.0 - 2026-12-29
 
 Much faster downloads, fixes found in a full review of every command, and an option that refuses anything unencrypted. Stored objects are unchanged. JSON shapes only gain fields (`skipped`, `revoked`).

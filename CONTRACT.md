@@ -171,4 +171,5 @@ Prints the build version and commit, stamped at build time (`dev`/`none` for a p
 - A command that cannot connect fails with `ERR_CLIENT`. `upload`, `download` and `verify` keep trying for the whole timeout, the others for up to 45 seconds.
 - `MTPROTO_STORE_PART_KB` takes 4, 8, 16, 32, 64, 128, 256 or 512. A document holds at most 3999 of those parts, so below 512 the default for `MTPROTO_STORE_CHUNK_MB` shrinks to fit, and a larger value set by hand is refused with `ERR_INVALID_ARGS`.
 - Encrypting to a recipient hides the content but does not prove who wrote it: anyone who has the public key can create such an object. A passphrase does both. `MTPROTO_STORE_AGE_RECIPIENT` takes several X25519 keys separated by spaces.
-- Run one command at a time per state directory.
+- Commands can overlap in the same state directory, for example a `check-auth` during an `upload`. Run the ones that change the login or the channel (`send-code`, `sign-in`, `bot-login`, `init-storage`, `logout`) by themselves.
+- A damaged session file is reported as `ERR_CLIENT`. `logout` removes it, so that a new login can start.

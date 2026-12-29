@@ -34,6 +34,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -277,6 +278,23 @@ func requireAuth(ctx context.Context, client *telegram.Client) (*tg.User, error)
 	return status.User, nil
 }
 
+// sessionFile stores the session at its path. The library's own file storage empties the
+// file before writing it: a second command reading at that moment would find no session,
+// create a new key and save it over the valid one.
+type sessionFile string
+
+func (p sessionFile) LoadSession(context.Context) ([]byte, error) {
+	data, err := os.ReadFile(string(p))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, session.ErrNotFound
+	}
+	return data, err
+}
+
+func (p sessionFile) StoreSession(_ context.Context, data []byte) error {
+	return writeFileAtomic(string(p), data)
+}
+
 // adjustClient lets the tests point every command at an in-memory server.
 var adjustClient func(*telegram.Options)
 
@@ -285,10 +303,8 @@ func createClient() (*telegram.Client, error) {
 	if err := os.MkdirAll(filepath.Dir(sessPath), 0700); err != nil {
 		return nil, err
 	}
-	storage := &session.FileStorage{Path: sessPath}
-
 	opts := telegram.Options{
-		SessionStorage: storage,
+		SessionStorage: sessionFile(sessPath),
 		Device:         telegram.DeviceTDesktopWindows(),
 		Resolver:       telegram.TDesktopResolver(),
 		Middlewares:    clientMiddlewares(),
@@ -354,15 +370,30 @@ func saveDestConfig(ch *tg.Channel, user *tg.User) error {
 	return writeFileAtomic(p, data)
 }
 
-// writeFileAtomic replaces p in one step, so a reader never sees half of it.
+// writeFileAtomic replaces p in one step and flushes it first: a reader sees the old
+// content or the new, never less, also with several writers or after a power cut.
 func writeFileAtomic(p string, data []byte) error {
-	tmp := p + ".tmp"
-	err := os.WriteFile(tmp, data, 0600)
+	f, err := os.CreateTemp(filepath.Dir(p), filepath.Base(p)+".*.tmp") // 0600
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if sErr := f.Sync(); err == nil {
+		err = sErr
+	}
+	if cErr := f.Close(); err == nil {
+		err = cErr
+	}
 	if err == nil {
-		err = os.Rename(tmp, p)
+		err = os.Rename(f.Name(), p)
+		// Windows refuses while someone has p open, which only lasts for a read.
+		for try := 0; err != nil && runtime.GOOS == "windows" && try < 50; try++ {
+			time.Sleep(10 * time.Millisecond)
+			err = os.Rename(f.Name(), p)
+		}
 	}
 	if err != nil {
-		_ = os.Remove(tmp)
+		_ = os.Remove(f.Name())
 	}
 	return err
 }
@@ -1813,6 +1844,11 @@ func cmdLogout() {
 	}
 
 	_ = os.Remove(getSessionPath())
+	// A killed command can leave a copy behind.
+	leftovers, _ := filepath.Glob(getSessionPath() + ".*.tmp")
+	for _, f := range leftovers {
+		_ = os.Remove(f)
+	}
 	_ = os.Remove(getStagingPath())
 	_ = os.Remove(getDestPath())
 

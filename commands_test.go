@@ -374,12 +374,19 @@ func TestLogoutTellsWhetherItRevoked(t *testing.T) {
 		t.Fatalf("got %v", res)
 	}
 	session()
+	leftover := getSessionPath() + ".123.tmp"
+	if err := os.WriteFile(leftover, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	f.on("logOut", tg.AuthLogOutRequestTypeID, func() (answer, error) { return &tg.AuthLoggedOut{}, nil })
 	if res, _ := runCommand(t, "logout"); res["revoked"] != true {
 		t.Fatalf("got %v", res)
 	}
 	if _, err := os.Stat(getSessionPath()); err == nil {
 		t.Fatal("local session left behind")
+	}
+	if _, err := os.Stat(leftover); err == nil {
+		t.Fatal("a copy of the session was left behind")
 	}
 }
 
@@ -696,5 +703,47 @@ func TestParseArgs(t *testing.T) {
 		if dest != tc.dest || ref != tc.ref || out != tc.out || msg != tc.err || stdout != tc.stdout {
 			t.Errorf("%q: got %q %q %q %v %q", tc.args, dest, ref, out, stdout, msg)
 		}
+	}
+}
+
+// TestSessionSurvivesConcurrentCommands: while some commands save the session, others must
+// always find a whole one.
+func TestSessionSurvivesConcurrentCommands(t *testing.T) {
+	p := sessionFile(filepath.Join(t.TempDir(), "telegram.session"))
+	want := func(b byte) []byte { return bytes.Repeat([]byte{b}, 4096) }
+	ctx := context.Background()
+	if err := p.StoreSession(ctx, want('a')); err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{})
+	var writers sync.WaitGroup
+	for _, b := range []byte{'b', 'c'} {
+		writers.Add(1)
+		go func() {
+			defer writers.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				if err := p.StoreSession(ctx, want(b)); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		}()
+	}
+	for range 3000 {
+		got, err := p.LoadSession(ctx)
+		if err != nil || len(got) != 4096 || !bytes.Equal(got, want(got[0])) {
+			t.Errorf("read %d bytes, %v", len(got), err)
+			break
+		}
+	}
+	close(stop)
+	writers.Wait()
+	if left, _ := filepath.Glob(string(p) + ".*"); len(left) != 0 {
+		t.Fatalf("left %v", left)
 	}
 }
