@@ -121,7 +121,7 @@ MTProto 栈（`gotd/td` 加上一个模拟 Telegram Desktop 的 TLS 伪装解析
 | `MTPROTO_STORE_REQUIRE_ENCRYPTION` | （无） | 设为 `1` 时，拒绝存储或恢复任何未加密的内容 |
 | `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | 单次传输或列表操作的超时（以秒为单位） |
 
-**加密说明：** Telegram 频道并非端到端加密。设置 `MTPROTO_STORE_AGE_PASSPHRASE`（或 `MTPROTO_STORE_AGE_PASSPHRASE_FILE`，或一个接收者）即可存储密文，此时载荷对服务器保持私密，但标题元数据（名称、大小、标签、操作 ID 和上传时间）并不私密。age 是一种带认证的格式，因此密钥错误或任何篡改都会导致解密失败，而不会产生错误的字节，并且不会另外存储明文摘要。请妥善保管口令或密钥：没有它，加密的对象将无法恢复。
+**加密说明：** Telegram 频道并非端到端加密。设置 `MTPROTO_STORE_AGE_PASSPHRASE`（或 `MTPROTO_STORE_AGE_PASSPHRASE_FILE`，或一个接收者）即可存储密文，此时载荷对服务器保持私密，但说明文字元数据（名称、大小、标签、操作 ID 和上传时间）并不私密。age 是一种带认证的格式，因此密钥错误或任何篡改都会导致解密失败，而不会产生错误的字节，并且不会另外存储明文摘要。请妥善保管口令或密钥：没有它，加密的对象将无法恢复。
 
 **服务条款说明：** 内置默认值模拟官方 Telegram Desktop 客户端。对于你自己的部署，请在 <https://my.telegram.org> 获取并设置你自己的 `api_id` / `api_hash`，并查阅 Telegram 的服务条款。你需要为如何使用自己的账户负责。
 

@@ -39,7 +39,7 @@
 - Flags accept both `--flag value` and `--flag=value` (and the single-dash `-flag` forms). An unknown flag, a flag without its value or an extra argument fails with `ERR_INVALID_ARGS`. There is no `--help`.
 - `--dest` takes a channel id (`-100…`) to use that channel instead of the saved one. If the account cannot see it, the command fails. Any other value, like the default `telegram`, means the saved channel.
 - A number in the environment that cannot be parsed is ignored and the default applies.
-- State (session, destination config, staging, progress) lives under `$MTPROTO_STORE_STATE` (see README).
+- State (session, destination config, staging, progress) lives under `$MTPROTO_STORE_STATE` (see README). The default is `.mtproto-store` in the user's home directory, on Windows `%USERPROFILE%`. The `0600` and `0700` permissions do not apply there, so rely on the profile's own access control.
 
 ## Commands
 
