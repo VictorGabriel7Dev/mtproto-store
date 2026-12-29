@@ -42,7 +42,6 @@ import (
 	"github.com/gotd/td/session"
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/telegram/auth"
-	"github.com/gotd/td/telegram/downloader"
 	"github.com/gotd/td/telegram/query/dialogs"
 	"github.com/gotd/td/telegram/uploader"
 	"github.com/gotd/td/tg"
@@ -1416,7 +1415,7 @@ func cmdDownload(destID, ref, outPath, opid string) {
 			if encrypted {
 				target = outPath + ".mtps-enc"
 			}
-			if err := downloadManifest(ctx, api, peer, m, target, opid); err != nil {
+			if err := downloadManifest(ctx, newFetcher(client), peer, m, target, opid); err != nil {
 				if errors.Is(err, errSHAMismatch) {
 					return fail("ERR_VERIFY", err)
 				}
@@ -1456,14 +1455,11 @@ func cmdDownload(destID, ref, outPath, opid string) {
 			return fail("ERR_DOWNLOAD", err)
 		}
 		tmp := tf.Name()
-		_ = tf.Close()
-		loc := &tg.InputDocumentFileLocation{
-			ID:            doc.ID,
-			AccessHash:    doc.AccessHash,
-			FileReference: doc.FileReference,
+		err = newFetcher(client).fetch(ctx, doc, tf)
+		if cErr := tf.Close(); err == nil {
+			err = cErr
 		}
-		d := downloader.NewDownloader().WithPartSize(cfgPartSize())
-		if _, err := d.Download(api, loc).WithThreads(cfgThreads()).ToPath(ctx, tmp); err != nil {
+		if err != nil {
 			_ = os.Remove(tmp)
 			return fail("ERR_DOWNLOAD", fmt.Errorf("download failed: %w", err))
 		}
@@ -1585,7 +1581,7 @@ func cmdDownloadStream(destID, ref, opid string) {
 				return fail("ERR_DOWNLOAD", mErr)
 			}
 			return writePayload(func(w io.Writer) error {
-				if sErr := streamManifest(ctx, api, peer, m, w); sErr != nil {
+				if sErr := streamManifest(ctx, newFetcher(client), peer, m, w); sErr != nil {
 					if errors.Is(sErr, errSHAMismatch) {
 						return fail("ERR_VERIFY", sErr)
 					}
@@ -1598,10 +1594,9 @@ func cmdDownloadStream(destID, ref, opid string) {
 		// Single-file ref: stream the document out, verifying the stored sha256 as it
 		// passes (over the ciphertext for an encrypted object).
 		want := expectedSHA(meta)
-		loc := &tg.InputDocumentFileLocation{ID: doc.ID, AccessHash: doc.AccessHash, FileReference: doc.FileReference}
 		return writePayload(func(w io.Writer) error {
 			h := sha256.New()
-			if _, sErr := downloader.NewDownloader().WithPartSize(cfgPartSize()).Download(api, loc).Stream(ctx, io.MultiWriter(w, h)); sErr != nil {
+			if sErr := newFetcher(client).fetch(ctx, doc, io.MultiWriter(w, h)); sErr != nil {
 				return fail("ERR_DOWNLOAD", sErr)
 			}
 			if want != "" && hex.EncodeToString(h.Sum(nil)) != want {
@@ -1658,7 +1653,7 @@ func cmdVerify(destID, ref string) {
 			if err != nil {
 				return fail("ERR_VERIFY", err)
 			}
-			okv, computed, err := verifyManifest(ctx, api, peer, m)
+			okv, computed, err := verifyManifest(ctx, newFetcher(client), peer, m)
 			if err != nil {
 				return fail("ERR_VERIFY", err)
 			}
@@ -1683,12 +1678,7 @@ func cmdVerify(destID, ref string) {
 			return nil
 		}
 		h := sha256.New()
-		loc := &tg.InputDocumentFileLocation{
-			ID:            doc.ID,
-			AccessHash:    doc.AccessHash,
-			FileReference: doc.FileReference,
-		}
-		if _, err := downloader.NewDownloader().WithPartSize(cfgPartSize()).Download(api, loc).Stream(ctx, h); err != nil {
+		if err := newFetcher(client).fetch(ctx, doc, h); err != nil {
 			return fail("ERR_VERIFY", fmt.Errorf("stream failed: %w", err))
 		}
 		got := hex.EncodeToString(h.Sum(nil))

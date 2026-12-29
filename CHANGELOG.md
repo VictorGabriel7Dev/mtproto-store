@@ -32,7 +32,18 @@ All notable changes to mtproto-store are documented here.
 
 ## v1.5.0 - 2026-12-29
 
-Fixes found in a full review of every command, plus an option that refuses anything unencrypted. Stored objects are unchanged. JSON shapes only gain fields (`skipped`, `revoked`).
+Much faster downloads, fixes found in a full review of every command, and an option that refuses anything unencrypted. Stored objects are unchanged. JSON shapes only gain fields (`skipped`, `revoked`).
+
+**Faster downloads**
+
+- **Downloads use Telegram's file servers and fetch several parts at a time.** They asked for one 512 KiB part on the main connection, waited for it and asked for the next. A 60 MB object that took about 2 minutes on a phone over Wi-Fi now takes under 25 seconds. Parts are still written in order, so piping to `tar` works as before. `verify` gains the same.
+- **The pace follows the connection.** It starts with one part and grows only while answers come back quickly, up to `MTPROTO_STORE_THREADS` (4 by default), so a slow connection is not flooded with repeated requests. Memory stays bounded when the reader is slower than the network.
+- **A network that blocks the file servers still works**, over the main connection.
+- **A document that ends before its recorded size is reported as an error** even when it carries no sha256.
+
+**32-bit builds**
+
+- **`linux-armv7` and `linux-386` start on a device that reports a newer kernel than it runs.** They crashed or hung at startup there, since the Go runtime trusts that version to choose a system call. The release builds now check that the call exists.
 
 **Which channel is used**
 

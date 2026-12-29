@@ -49,7 +49,9 @@ jobs:
         run: go test ./...
       # armv7 and 386 are released too, and some faults only show on 32-bit.
       - name: go test (32-bit)
-        run: GOARCH=386 CGO_ENABLED=0 go test ./...
+        run: |
+          overlay=$(scripts/runtime-overlay.sh "$RUNNER_TEMP/overlay")
+          GOARCH=386 CGO_ENABLED=0 go test -overlay "$overlay" ./...
       - name: go mod verify
         run: go mod verify
       - name: contract + branding + i18n guard
@@ -98,6 +100,11 @@ jobs:
           [ "${{ matrix.goos }}" = "windows" ] && out="$out.exe"
           ver="${GITHUB_REF_NAME}"
           sha="${GITHUB_SHA:0:7}"
+          case "$GOOS/$GOARCH" in
+            linux/arm|linux/386)
+              overlay=$(GOOS= GOARCH= scripts/runtime-overlay.sh "$RUNNER_TEMP/overlay")
+              export GOFLAGS="$GOFLAGS -overlay=$overlay" ;;
+          esac
           go build -trimpath -ldflags="-s -w -X main.version=$ver -X main.commit=$sha" -o "$out" .
           echo "OUT=$out" >> "$GITHUB_ENV"
           ls -la "$out"

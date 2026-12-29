@@ -489,18 +489,17 @@ func uploadStream(ctx context.Context, api *tg.Client, u *uploader.Uploader, pee
 // Bytes are written to w as they arrive, so a mismatch surfaces after some output
 // has already been produced: the caller's contract (a non-zero exit means discard)
 // covers that. Used by download --stdout.
-func streamManifest(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, m fileManifest, w io.Writer) error {
+func streamManifest(ctx context.Context, f *fetcher, peer tg.InputPeerClass, m fileManifest, w io.Writer) error {
 	parts := append([]manifestPart(nil), m.Parts...)
 	sort.Slice(parts, func(i, j int) bool { return parts[i].Index < parts[j].Index })
 	whole := sha256.New()
 	for _, p := range parts {
-		doc, _, err := getDocByRef(ctx, api, peer, p.MessageID)
+		doc, _, err := getDocByRef(ctx, f.api, peer, p.MessageID)
 		if err != nil {
 			return fmt.Errorf("fetch part %d (msg %d): %w", p.Index, p.MessageID, err)
 		}
 		ph := sha256.New()
-		loc := &tg.InputDocumentFileLocation{ID: doc.ID, AccessHash: doc.AccessHash, FileReference: doc.FileReference}
-		if _, err := downloader.NewDownloader().WithPartSize(cfgPartSize()).Download(api, loc).Stream(ctx, io.MultiWriter(w, whole, ph)); err != nil {
+		if err := f.fetch(ctx, doc, io.MultiWriter(w, whole, ph)); err != nil {
 			return fmt.Errorf("download part %d: %w", p.Index, err)
 		}
 		if got := hex.EncodeToString(ph.Sum(nil)); got != p.SHA256 {
@@ -516,18 +515,17 @@ func streamManifest(ctx context.Context, api *tg.Client, peer tg.InputPeerClass,
 // verifyManifest streams every part of a multi-part object into a hasher (no disk),
 // checks each part's sha256 and the whole-file sha256, and reports whether the
 // stored object is intact.
-func verifyManifest(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, m fileManifest) (ok bool, computedSHA string, err error) {
+func verifyManifest(ctx context.Context, f *fetcher, peer tg.InputPeerClass, m fileManifest) (ok bool, computedSHA string, err error) {
 	parts := append([]manifestPart(nil), m.Parts...)
 	sort.Slice(parts, func(i, j int) bool { return parts[i].Index < parts[j].Index })
 	whole := sha256.New()
 	for _, p := range parts {
-		doc, _, err := getDocByRef(ctx, api, peer, p.MessageID)
+		doc, _, err := getDocByRef(ctx, f.api, peer, p.MessageID)
 		if err != nil {
 			return false, "", err
 		}
 		ph := sha256.New()
-		loc := &tg.InputDocumentFileLocation{ID: doc.ID, AccessHash: doc.AccessHash, FileReference: doc.FileReference}
-		if _, err := downloader.NewDownloader().WithPartSize(cfgPartSize()).Download(api, loc).Stream(ctx, io.MultiWriter(whole, ph)); err != nil {
+		if err := f.fetch(ctx, doc, io.MultiWriter(whole, ph)); err != nil {
 			return false, "", err
 		}
 		if hex.EncodeToString(ph.Sum(nil)) != p.SHA256 {
@@ -584,7 +582,7 @@ func manifestFromDoc(ctx context.Context, api *tg.Client, doc *tg.Document) (fil
 // order, appends it to a temp file while verifying the part's sha256, checks the
 // whole-file sha256, and only then renames onto outPath. A failure at any point
 // leaves no file at outPath.
-func downloadManifest(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, m fileManifest, outPath, opid string) error {
+func downloadManifest(ctx context.Context, f *fetcher, peer tg.InputPeerClass, m fileManifest, outPath, opid string) error {
 	if err := os.MkdirAll(filepath.Dir(outPath), 0700); err != nil {
 		return err
 	}
@@ -605,14 +603,13 @@ func downloadManifest(ctx context.Context, api *tg.Client, peer tg.InputPeerClas
 
 	whole := sha256.New()
 	for n, p := range parts {
-		doc, _, err := getDocByRef(ctx, api, peer, p.MessageID)
+		doc, _, err := getDocByRef(ctx, f.api, peer, p.MessageID)
 		if err != nil {
 			cleanup()
 			return fmt.Errorf("fetch part %d (msg %d): %w", p.Index, p.MessageID, err)
 		}
 		ph := sha256.New()
-		loc := &tg.InputDocumentFileLocation{ID: doc.ID, AccessHash: doc.AccessHash, FileReference: doc.FileReference}
-		if _, err := downloader.NewDownloader().WithPartSize(cfgPartSize()).Download(api, loc).Stream(ctx, io.MultiWriter(of, whole, ph)); err != nil {
+		if err := f.fetch(ctx, doc, io.MultiWriter(of, whole, ph)); err != nil {
 			cleanup()
 			return fmt.Errorf("download part %d: %w", p.Index, err)
 		}
