@@ -41,12 +41,12 @@ Python yok, bot API yok, harici çalışma zamanı yok. MTProto üzerinden bir T
 ## Ne yapar
 
 - Bir Telegram **kullanıcı hesabına** giriş yapar (telefon numarası -> giriş kodu -> isteğe bağlı 2FA parolası) ve resmi Telegram Desktop istemcisini taklit eder, bu da oturumları kararlı tutar ve diğer istemcilerle oturum kapatma çakışmalarını önler.
-- Rastgele dosyaları özel bir kanalda **parçalı yüklemeler** olarak depolar ve bot boyut sınırlarını aşar (dosya başına 2 GB'a kadar veya Telegram Premium ile 4 GB'a kadar).
-- Kendi özel **depolama kanalını** oluşturur veya yeniden kullanır, yalnızca kendi kanallarına dokunacak şekilde yapılandırılabilir bir sonekle etiketlenir.
+- Rastgele dosyaları özel bir kanalda **parçalı yüklemeler** olarak depolar ve bot boyut sınırlarını aşar. Depolanan her belge en fazla 1999 MiB alır, daha büyük dosyalar otomatik olarak bölünür.
+- Kendi özel **depolama kanalını** oluşturur veya yeniden kullanır, onu yapılandırılabilir bir sonekle etiketler ve yalnızca hesabınızın oluşturduğu kanalları (veya `--channel-id` ile sabitlediğiniz kanalı) seçer.
 - **Herhangi bir boyuttaki** dosyaları bir manifest ile bağlanan birden fazla belgeye böler, böylece dosya başına üst sınır tek bir nesneyi asla kısıtlamaz, parçalar indirme sırasında yeniden birleştirilir ve bütünlükleri doğrulanır.
-- Depolanan bir **sha256** ile bütünlüğü doğrular, bu indirmede otomatik olarak denetlenir, ayrıca bir `verify` komutu depolanan bir nesneyi indirmeden yeniden denetler.
+- Depolanan bir **sha256** ile bütünlüğü doğrular, bu indirmede otomatik olarak denetlenir, ayrıca bir `verify` komutu depolanan bir nesneyi diske yazmadan yeniden denetler.
 - [age](https://age-encryption.org) ile isteğe bağlı **istemci tarafı şifreleme** (tercihe bağlı, varsayılan olarak kapalı), yükleri sunucudan gizli tutar.
-- Bir nesneyi doğrudan stdin'den (`upload --stdin`) alarak veya stdout'a (`download --stdout`) vererek **akış** hâlinde aktarır, böylece bir üretici ya da tüketici çok büyük verileri önce diske yazmadan `tar` üzerinden geçirebilir.
+- Bir nesneyi doğrudan stdin'den (`upload --stdin`) alarak veya stdout'a (`download --stdout`) vererek **akış** hâlinde aktarır, böylece bir üretici ya da tüketici istediği büyüklükte veriyi, nesnenin tamamını önce diske yazmadan `tar` üzerinden geçirebilir (yükleme sırasında durum dizininde aynı anda yalnızca bir parça tutulur).
 - Depolanan öğeleri listeler, FLOOD_WAIT kısıtlamasına direnir ve kolay betik yazımı için stdout'a makine tarafından okunabilir JSON yazar (hata durumunda sıfır olmayan çıkış kodu).
 
 [`gotd/td`](https://github.com/gotd/td) (saf Go MTProto) üzerine kurulmuştur.
@@ -56,6 +56,8 @@ Python yok, bot API yok, harici çalışma zamanı yok. MTProto üzerinden bir T
 Platformunuz için önceden derlenmiş bir ikili dosyayı [en son sürümden](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest), Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) ve Windows (amd64, arm64) için indirin, her sürüm ayrıca `SHA256SUMS.txt` ile gelir. Statik Linux ikili dosyaları Android'de de çalışır. Ya da kaynaktan derleyin (aşağıda).
 
 ## Derleme
+
+Go 1.26 veya üstü gerekir.
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mtproto-store .
@@ -75,11 +77,11 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `-s -w -trimpath` | ~16 MB |
 | yukarıdaki, ardından `upx --best --lzma` | ~5-6 MB |
 
-MTProto yığını (`gotd/td` artı Telegram Desktop'u taklit eden bir TLS kamuflaj çözücüsü) boyutun büyük bölümünü oluşturur. CI, her hedef için **UPX ile sıkıştırılmış** sürüm ikili dosyaları yayımlar, ayrıca UPX ihmal edilebilir bir ek yükle başlangıçta kendini açar. Paketlenmiş ikili dosyalar dağıtmamayı tercih ederseniz, sıkıştırılmamış `-s -w` derlemesi yedek seçenektir.
+MTProto yığını (`gotd/td` artı Telegram Desktop'u taklit eden bir TLS kamuflaj çözücüsü) boyutun büyük bölümünü oluşturur. CI, Linux sürüm ikili dosyalarını **UPX** ile sıkıştırır, UPX ihmal edilebilir bir ek yükle başlangıçta kendini açar. macOS ve Windows ikili dosyaları sıkıştırılmadan yayımlanır. Paketlenmiş ikili dosyalar dağıtmamayı tercih ederseniz, sıkıştırılmamış `-s -w` derlemesi yedek seçenektir.
 
 ## Kullanım
 
-Her komut, stdout'a tek bir JSON nesnesi yazar (`"ok": true | false`).
+Her komut, stdout'a tek bir JSON nesnesi yazar (`"ok": true | false`), nesnenin kendisini yazan `download --stdout` bunun dışındadır.
 
 | Komut | Amaç |
 |---|---|
@@ -92,13 +94,13 @@ Her komut, stdout'a tek bir JSON nesnesi yazar (`"ok": true | false`).
 | `upload --stdin --name <name>` | stdin'den okunan bir akışı tek bir nesne olarak yükler |
 | `download --ref <id> --out <path> [flags]` | Depolanan bir nesneyi indir (yeniden birleştirilir ve bütünlüğü doğrulanır) |
 | `download --ref <id> --stdout` | Depolanan bir nesneyi stdout'a yazar (yük stdout'a, hatalar stderr'e) |
-| `verify --ref <id>` | Depolanan bir nesnenin sha256'sını indirmeden yeniden denetle |
+| `verify --ref <id>` | Depolanan bir nesnenin sha256'sını diske yazmadan yeniden denetle (veri yine de aktarılır) |
 | `delete --ref <id>[,<id>...]` | Bir veya daha fazla depolanan öğeyi sil (bölünmüş bir nesnenin parçaları dahil) |
 | `list-remote` (alias `list-backups`) | Depolanan öğeleri listele |
 | `meta --ref <id>` | Bir öğenin depolanan meta verisini indirmeden göster |
 | `usage` | Kaç nesnenin ve baytın depolandığını bildir |
 | `version` (aliases `--version`, `-v`) | Yapı sürümünü ve commit'ini yazdırır |
-| `logout` | Yerel oturumu bırak |
+| `logout` | Oturumu Telegram'da sonlandır ve yerel olarak sil |
 
 ## Yapılandırma (ortam)
 
@@ -116,9 +118,10 @@ Her komut, stdout'a tek bir JSON nesnesi yazar (`"ok": true | false`).
 | `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (yok) | age parolasını ortam yerine bir dosyadan okur (parolayı `/proc/<pid>/environ` dışında tutar) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (yok) | Şifrelemek için age X25519 genel anahtar(lar)ı (asimetrik) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (yok) | Şifre çözmek için age X25519 gizli anahtarı veya ona giden bir yol |
-| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | İşlem başına zaman aşımı, saniye cinsinden |
+| `MTPROTO_STORE_REQUIRE_ENCRYPTION` | (yok) | Şifrelenmemiş herhangi bir şeyi depolamayı veya geri yüklemeyi reddetmek için `1` olarak ayarlayın |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Bir aktarımın veya listelemenin zaman aşımı, saniye cinsinden |
 
-**Şifreleme notu:** Telegram kanalları uçtan uca şifreli değildir. Şifreli metin depolamak için `MTPROTO_STORE_AGE_PASSPHRASE` (veya `MTPROTO_STORE_AGE_PASSPHRASE_FILE` ya da bir alıcı) ayarlayın, yük o zaman sunucudan gizlidir, ancak başlık meta verisi (ad, boyutlar) değildir. age kimliği doğrulanmış bir biçimdir, bu nedenle yanlış anahtar veya herhangi bir kurcalama bozuk bayt üretmek yerine şifre çözmeyi başarısız kılar ve düz metnin ayrı bir özeti saklanmaz. Parolayı veya anahtarı güvende tutun: onsuz, şifrelenmiş nesneler kurtarılamaz.
+**Şifreleme notu:** Telegram kanalları uçtan uca şifreli değildir. Şifreli metin depolamak için `MTPROTO_STORE_AGE_PASSPHRASE` (veya `MTPROTO_STORE_AGE_PASSPHRASE_FILE` ya da bir alıcı) ayarlayın, yük o zaman sunucudan gizlidir, ancak başlık meta verisi (ad, boyutlar, etiket, işlem kimliği ve yükleme zamanı) değildir. age kimliği doğrulanmış bir biçimdir, bu nedenle yanlış anahtar veya herhangi bir kurcalama bozuk bayt üretmek yerine şifre çözmeyi başarısız kılar ve düz metnin ayrı bir özeti saklanmaz. Parolayı veya anahtarı güvende tutun: onsuz, şifrelenmiş nesneler kurtarılamaz.
 
 **Hizmet Şartları notu:** yerleşik varsayılanlar resmi Telegram Desktop istemcisini taklit eder. Kendi dağıtımlarınız için <https://my.telegram.org> adresinden kendi `api_id` / `api_hash` değerinizi edinip ayarlayın ve Telegram'ın Hizmet Şartları'nı inceleyin. Hesabınızı nasıl kullandığınızdan siz sorumlusunuz.
 
@@ -129,11 +132,12 @@ Durum dizini, aracın çalıştırmalar arasında sakladığı her şeyi `$MTPRO
 | Yol | İçerik |
 |---|---|
 | `creds/telegram.session` | kimliği doğrulanmış **oturum** |
-| `dests/telegram.json` | çözümlenmiş depolama kanalı referansı |
+| `dests/telegram.json` | depolama kanalı referansı ile hesabın kimliği, adı ve telefon numarası |
 | `staging/tg_auth.json` | kısa ömürlü giriş durumu (`send-code` ile `sign-in` arasında) |
+| `staging/*.mtps` | geçici yükleme dosyaları, yükleme bitince silinir |
 | `logs/progress-*.json` | işlem başına ilerleme |
 
-**Oturum hassas bir kimlik bilgisidir**: onu okuyabilen herkes, parola veya 2FA istemi olmadan hesabı denetler. Araç dizini `0700` olarak oluşturur ve oturumu `0600` olarak yazar, ancak gerçek koruma `MTPROTO_STORE_STATE` değerini *nereye* yönlendirdiğinizdir. Onu özel depolamada tutun. Özellikle Android'de, kullanıcı kimlik doğrulaması yaptıktan sonra kilidi açılan **Credential-Encrypted** depolamayı (örn. `/data/misc_ce/<user>` altında), ilk kilit açılmadan önce okunabilen **Device-Encrypted** depolamaya (örn. `/data/adb`) tercih edin.
+**Oturum hassas bir kimlik bilgisidir**: onu okuyabilen herkes, parola veya 2FA istemi olmadan hesabı denetler. Araç dizini `0700` olarak oluşturur (zaten var olan bir dizin izinlerini korur) ve oturumu `0600` olarak yazar, ancak gerçek koruma `MTPROTO_STORE_STATE` değerini *nereye* yönlendirdiğinizdir. Onu özel depolamada tutun. Özellikle Android'de, kullanıcı kimlik doğrulaması yaptıktan sonra kilidi açılan **Credential-Encrypted** depolamayı (örn. `/data/misc_ce/<user>` altında), ilk kilit açılmadan önce okunabilen **Device-Encrypted** depolamaya (örn. `/data/adb`) tercih edin.
 
 ## Teşekkür
 
@@ -141,11 +145,11 @@ Bu aracın çekirdeği başlangıçta **Ash ([@ash-iir](https://github.com/ash-i
 
 ## Yapay zeka aracıları
 
-Bu proje, yapay zeka ve aracı katkıcılarını memnuniyetle karşılar. Araç arayüzsüzdür ve betiklenebilir: her komut stdout'a tek bir JSON nesnesi yazar (`"ok": true | false`), bu da [CONTRACT.md](CONTRACT.md) içinde belirtilir ve otomasyon için [docs/AI-AGENTS.md](docs/AI-AGENTS.md) içinde açıklanır. Aracılar tarafından yazılan değişiklikler, insanlarınkiyle aynı inceleme ölçütüne tabidir, bkz. [CONTRIBUTING.md](CONTRIBUTING.md).
+Bu proje, yapay zeka ve aracı katkıcılarını memnuniyetle karşılar. Araç arayüzsüzdür ve betiklenebilir: her komut JSON ile yanıt verir (`"ok": true | false`), bu da [CONTRACT.md](CONTRACT.md) içinde belirtilir ve otomasyon için [docs/AI-AGENTS.md](docs/AI-AGENTS.md) içinde açıklanır. Aracılar tarafından yazılan değişiklikler, insanlarınkiyle aynı inceleme ölçütüne tabidir, bkz. [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Belgelendirme
 
-Tam belgeler [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki) içinde, her dil için bir sayfa olarak bulunur. Makine tarafından okunabilir komut sözleşmesi [CONTRACT.md](CONTRACT.md) içinde, sürüm geçmişi [CHANGELOG.md](CHANGELOG.md) içinde ve raporlama kılavuzu [SECURITY.md](SECURITY.md) içinde yer alır. Her wiki sayfası ayrıca desteklenen tüm dillere çevrilmiştir, kendinizinkini yukarıdaki değiştiriciden seçin.
+Tam belgeler [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki) içinde, her dil için bir sayfa olarak bulunur. Makine tarafından okunabilir komut sözleşmesi [CONTRACT.md](CONTRACT.md) içinde, sürüm geçmişi [CHANGELOG.md](CHANGELOG.md) içinde ve raporlama kılavuzu [SECURITY.md](SECURITY.md) içinde yer alır. Komut sözleşmesi dışındaki tüm wiki sayfaları çevrilmiştir, dilinizi sayfanın üst kısmından seçin.
 
 ## Ayrıca bakınız
 

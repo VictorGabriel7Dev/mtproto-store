@@ -32,7 +32,7 @@ mtproto-store está hecho para ser conducido por scripts y agentes, no solo por 
 
 ## El contrato en un párrafo
 
-Cada comando imprime exactamente un objeto JSON en stdout y nada más. El objeto siempre lleva un booleano `ok`. En caso de éxito, `ok` es `true` y los campos específicos del comando están presentes. En caso de fallo, `ok` es `false`, se definen un código `code` estable y un `message` humano, y el proceso sale con un código distinto de cero. Parsea stdout como JSON, ramifica según `ok`, y nunca hagas scraping de texto humano. La única excepción es `download --stdout`: escribe los bytes del objeto en stdout, no imprime JSON si tiene éxito y envía el objeto de error a stderr.
+Cada comando imprime exactamente un objeto JSON en stdout y nada más. El objeto siempre lleva un booleano `ok`. En caso de éxito, `ok` es `true` y los campos específicos del comando están presentes. En caso de fallo, `ok` es `false`, se definen un código de error `code` estable y un `message` humano, y el proceso sale con un código distinto de cero. Parsea stdout como JSON, ramifica según `ok`, y nunca hagas scraping de texto humano. La única excepción es `download --stdout`: escribe los bytes del objeto en stdout, no imprime JSON si tiene éxito y envía el objeto de error a stderr.
 
 ## Conducirlo con seguridad
 
@@ -42,6 +42,7 @@ Cada comando imprime exactamente un objeto JSON en stdout y nada más. El objeto
 - Para entradas grandes, la herramienta divide un objeto en partes más un manifiesto, así que un llamador trabaja con el único handle devuelto, no con las partes individuales.
 - Define `MTPROTO_STORE_AGE_PASSPHRASE` (o un destinatario) para almacenar texto cifrado, y guarda la clave, sin ella los datos no pueden recuperarse.
 - Espera backoff de FLOOD_WAIT en la limitación de Telegram, dale a las operaciones largas un timeout generoso (`MTPROTO_STORE_TIMEOUT_SEC`).
+- Un `verify` que termina devuelve `ok: true` aunque el objeto esté dañado. Comprueba también `verified`.
 
 ## Contribuir como agente
 

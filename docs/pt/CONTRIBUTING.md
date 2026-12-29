@@ -34,7 +34,7 @@ Obrigado por ajudar a melhorar o mtproto-store. Contribuidores humanos e contrib
 
 - Abra uma issue (ou use um dos contatos abaixo) antes de uma mudança grande, para que a direção seja acordada primeiro.
 - Mantenha o escopo restrito: uma correção ou funcionalidade por pull request.
-- Siga as convenções da casa: Go idiomático (`gofmt`, `go vet` limpo), o contrato JSON headless em [CONTRACT.md](../../CONTRACT.md), comentários de código curtos, e o banner completo da cadeia de contatos em cada arquivo-fonte.
+- Siga as convenções da casa: Go idiomático (`gofmt`, `go vet` limpo), o contrato JSON headless em [CONTRACT.md](../../CONTRACT.md), comentários de código curtos, e o banner do projeto em cada arquivo-fonte (exceto os testes).
 - As builds são sempre release, nunca debug.
 - As traduções devem preservar os diacríticos (sem conversão para ASCII), e o `CHANGELOG.md` permanece somente em inglês.
 

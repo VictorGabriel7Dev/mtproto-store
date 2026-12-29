@@ -34,7 +34,7 @@ Dziękujemy za pomoc w ulepszaniu mtproto-store. Współtwórcy będący ludźmi
 
 - Otwórz zgłoszenie (lub skontaktuj się przez jeden z kontaktów poniżej) przed dużą zmianą, aby najpierw uzgodnić kierunek.
 - Utrzymuj wąski zakres: jedna poprawka lub funkcja na pull request.
-- Trzymaj się konwencji projektu: idiomatyczny Go (czysty `gofmt`, `go vet`), bezgłowy kontrakt JSON w [CONTRACT.md](../../CONTRACT.md), krótkie komentarze w kodzie oraz pełny baner łańcucha kontaktów w każdym pliku źródłowym.
+- Trzymaj się konwencji projektu: idiomatyczny Go (czysty `gofmt`, `go vet`), bezgłowy kontrakt JSON w [CONTRACT.md](../../CONTRACT.md), krótkie komentarze w kodzie oraz baner projektu w każdym pliku źródłowym (z wyjątkiem testów).
 - Kompilacje są zawsze wydaniowe, nigdy debugowe.
 - Tłumaczenia muszą zachowywać znaki diakrytyczne (bez spłaszczania do ASCII), a `CHANGELOG.md` pozostaje wyłącznie po angielsku.
 

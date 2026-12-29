@@ -34,7 +34,7 @@ mtproto-store'u geliştirmeye yardım ettiğiniz için teşekkürler. İnsan kat
 
 - Yön önceden kararlaştırılsın diye, büyük bir değişiklikten önce bir issue açın (veya aşağıdaki bir iletişim adresinden ulaşın).
 - Kapsamı dar tutun: her pull request için bir düzeltme veya özellik.
-- Projenin alışkanlıklarına uyun: deyimsel Go (`gofmt`, `go vet` temiz), [CONTRACT.md](../../CONTRACT.md) içindeki başsız JSON sözleşmesi, kısa kod yorumları ve her kaynak dosyadaki tam iletişim zinciri başlığı.
+- Projenin alışkanlıklarına uyun: deyimsel Go (`gofmt`, `go vet` temiz), [CONTRACT.md](../../CONTRACT.md) içindeki başsız JSON sözleşmesi, kısa kod yorumları ve her kaynak dosyada proje başlığı (testler hariç).
 - Yapılar daima yayım sürümüdür, asla hata ayıklama değildir.
 - Çeviriler aksan işaretlerini korumalıdır (ASCII'ye indirgeme yok), ve `CHANGELOG.md` yalnızca İngilizce kalır.
 

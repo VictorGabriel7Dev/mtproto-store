@@ -41,12 +41,12 @@
 ## 功能
 
 - 登录 Telegram **用户账户**（手机号 -> 登录验证码 -> 可选的两步验证密码），模拟官方 Telegram Desktop 客户端，从而保持会话稳定，并避免与其他客户端发生登出冲突。
-- 以**分块上传**的方式将任意文件存储在私有频道中，绕过 bot 的大小限制（每个文件最多 2 GB，使用 Telegram Premium 时最多 4 GB）。
-- 创建或复用自己的私有**存储频道**，并用可配置的后缀标记，因此它只会操作自己的频道。
+- 以**分块上传**的方式将任意文件存储在私有频道中，绕过 bot 的大小限制。每个存储的文档最多容纳 1999 MiB，更大的文件会自动拆分。
+- 创建或复用自己的私有**存储频道**，并用可配置的后缀标记，且只会选用由你的账户创建的频道（或你用 `--channel-id` 指定的频道）。
 - 将**任意大小**的文件拆分到由清单关联的多个文档中，因此单文件上限绝不会限制单个对象，各分块在下载时重新组装并校验完整性。
-- 使用已存储的 **sha256** 校验完整性，下载时自动校验，并且 `verify` 命令可在不下载的情况下重新校验已存储的对象。
+- 使用已存储的 **sha256** 校验完整性，下载时自动校验，并且 `verify` 命令可重新校验已存储的对象，而无需将其写入磁盘。
 - 可选的基于 [age](https://age-encryption.org) 的**客户端加密**（可选启用，默认关闭），使载荷对服务器保持私密。
-- 直接从 stdin **流式**写入对象（`upload --stdin`），或将对象流式输出到 stdout（`download --stdout`），使生产者或消费者可以通过 `tar` 管道传输任意大小的数据，而无需先暂存到磁盘。
+- 直接从 stdin **流式**写入对象（`upload --stdin`），或将对象流式输出到 stdout（`download --stdout`），使生产者或消费者可以通过 `tar` 管道传输任意大小的数据，而无需先将整个对象暂存到磁盘（上传时，状态目录中每次只保留一个分块）。
 - 列出已存储的项目，抵御 FLOOD_WAIT 限流，并在 stdout 上打印机器可读的 JSON（出错时以非零状态退出），便于脚本处理。
 
 基于 [`gotd/td`](https://github.com/gotd/td)（纯 Go 实现的 MTProto）构建。
@@ -56,6 +56,8 @@
 从[最新发行版](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest)下载适用于你平台的预构建二进制文件，支持 Linux（arm64、armv7、amd64、386）、macOS（amd64、arm64）和 Windows（amd64、arm64），每个发行版还附带 `SHA256SUMS.txt`。静态 Linux 二进制文件也可在 Android 上运行。或从源码构建（见下文）。
 
 ## 构建
+
+需要 Go 1.26 或更高版本。
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mtproto-store .
@@ -75,11 +77,11 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `-s -w -trimpath` | ~16 MB |
 | 上述构建，再经 `upx --best --lzma` | ~5-6 MB |
 
-MTProto 栈（`gotd/td` 加上一个模拟 Telegram Desktop 的 TLS 伪装解析器）占了体积的大部分。CI 会为每个目标发布**经 UPX 压缩**的发行版二进制文件，UPX 在启动时自解压，开销可忽略。如果你不愿分发打包过的二进制文件，未压缩的 `-s -w` 构建是备选方案。
+MTProto 栈（`gotd/td` 加上一个模拟 Telegram Desktop 的 TLS 伪装解析器）占了体积的大部分。CI 使用 **UPX** 压缩 Linux 发行版二进制文件，UPX 在启动时自解压，开销可忽略。macOS 和 Windows 二进制文件以未压缩形式发布。如果你不愿分发打包过的二进制文件，未压缩的 `-s -w` 构建是备选方案。
 
 ## 用法
 
-每条命令都会向 stdout 打印一个 JSON 对象（`"ok": true | false`）。
+每条命令都会向 stdout 打印一个 JSON 对象（`"ok": true | false`），但 `download --stdout` 除外，它写出的是对象本身。
 
 | 命令 | 用途 |
 |---|---|
@@ -92,13 +94,13 @@ MTProto 栈（`gotd/td` 加上一个模拟 Telegram Desktop 的 TLS 伪装解析
 | `upload --stdin --name <name>` | 将从 stdin 读取的流作为单个对象上传 |
 | `download --ref <id> --out <path> [flags]` | 下载已存储的对象（重新组装并经过完整性校验） |
 | `download --ref <id> --stdout` | 将已存储的对象写入 stdout（载荷到 stdout，错误到 stderr） |
-| `verify --ref <id>` | 不下载即重新校验已存储对象的 sha256 |
+| `verify --ref <id>` | 重新校验已存储对象的 sha256，不写入磁盘（数据仍会被传输） |
 | `delete --ref <id>[,<id>...]` | 删除一个或多个已存储的项目（包括分块对象的各个分块） |
 | `list-remote`（别名 `list-backups`） | 列出已存储的项目 |
 | `meta --ref <id>` | 不下载即显示某个项目的已存储元数据 |
 | `usage` | 报告已存储的对象数量和字节数 |
 | `version` (aliases `--version`, `-v`) | 打印构建版本和提交 |
-| `logout` | 丢弃本地会话 |
+| `logout` | 在 Telegram 上结束会话，并删除本地会话 |
 
 ## 配置（环境变量）
 
@@ -116,9 +118,10 @@ MTProto 栈（`gotd/td` 加上一个模拟 Telegram Desktop 的 TLS 伪装解析
 | `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | （无） | 从文件而非环境变量读取 age 口令（避免其出现在 `/proc/<pid>/environ` 中） |
 | `MTPROTO_STORE_AGE_RECIPIENT` | （无） | 用于加密的 age X25519 公钥（非对称） |
 | `MTPROTO_STORE_AGE_IDENTITY` | （无） | 用于解密的 age X25519 私钥，或其路径 |
-| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | 每次操作的超时（以秒为单位） |
+| `MTPROTO_STORE_REQUIRE_ENCRYPTION` | （无） | 设为 `1` 时，拒绝存储或恢复任何未加密的内容 |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | 单次传输或列表操作的超时（以秒为单位） |
 
-**加密说明：** Telegram 频道并非端到端加密。设置 `MTPROTO_STORE_AGE_PASSPHRASE`（或 `MTPROTO_STORE_AGE_PASSPHRASE_FILE`，或一个接收者）即可存储密文，此时载荷对服务器保持私密，但标题元数据（名称、大小）并不私密。age 是一种带认证的格式，因此密钥错误或任何篡改都会导致解密失败，而不会产生错误的字节，并且不会另外存储明文摘要。请妥善保管口令或密钥：没有它，加密的对象将无法恢复。
+**加密说明：** Telegram 频道并非端到端加密。设置 `MTPROTO_STORE_AGE_PASSPHRASE`（或 `MTPROTO_STORE_AGE_PASSPHRASE_FILE`，或一个接收者）即可存储密文，此时载荷对服务器保持私密，但标题元数据（名称、大小、标签、操作 ID 和上传时间）并不私密。age 是一种带认证的格式，因此密钥错误或任何篡改都会导致解密失败，而不会产生错误的字节，并且不会另外存储明文摘要。请妥善保管口令或密钥：没有它，加密的对象将无法恢复。
 
 **服务条款说明：** 内置默认值模拟官方 Telegram Desktop 客户端。对于你自己的部署，请在 <https://my.telegram.org> 获取并设置你自己的 `api_id` / `api_hash`，并查阅 Telegram 的服务条款。你需要为如何使用自己的账户负责。
 
@@ -129,11 +132,12 @@ MTProto 栈（`gotd/td` 加上一个模拟 Telegram Desktop 的 TLS 伪装解析
 | 路径 | 内容 |
 |---|---|
 | `creds/telegram.session` | 已认证的**会话** |
-| `dests/telegram.json` | 解析后的存储频道引用 |
+| `dests/telegram.json` | 存储频道引用，以及账户的 ID、名称和电话号码 |
 | `staging/tg_auth.json` | 短暂的登录状态（介于 `send-code` 与 `sign-in` 之间） |
+| `staging/*.mtps` | 临时上传文件，上传结束时删除 |
 | `logs/progress-*.json` | 每次操作的进度 |
 
-**会话是一项敏感凭据**：任何能读取它的人都能控制该账户，无需密码或两步验证提示。本工具以 `0700` 创建目录，以 `0600` 写入会话，但真正的保护在于你把 `MTPROTO_STORE_STATE` *指向哪里*。请将其保存在私有存储上。特别是在 Android 上，相比**设备加密（Device-Encrypted）**存储（例如 `/data/adb`，在首次解锁前即可读取），应优先选择**凭据加密（Credential-Encrypted）**存储（例如 `/data/misc_ce/<user>` 下），后者只有在用户认证之后才会解锁。
+**会话是一项敏感凭据**：任何能读取它的人都能控制该账户，无需密码或两步验证提示。本工具以 `0700` 创建目录（已存在的目录保留其原有权限），以 `0600` 写入会话，但真正的保护在于你把 `MTPROTO_STORE_STATE` *指向哪里*。请将其保存在私有存储上。特别是在 Android 上，相比**设备加密（Device-Encrypted）**存储（例如 `/data/adb`，在首次解锁前即可读取），应优先选择**凭据加密（Credential-Encrypted）**存储（例如 `/data/misc_ce/<user>` 下），后者只有在用户认证之后才会解锁。
 
 ## 鸣谢
 
@@ -141,11 +145,11 @@ MTProto 栈（`gotd/td` 加上一个模拟 Telegram Desktop 的 TLS 伪装解析
 
 ## AI 代理
 
-本项目欢迎 AI 和代理贡献者。本工具无界面且可脚本化：每条命令都会在 stdout 上打印一个 JSON 对象（`"ok": true | false`），在 [CONTRACT.md](CONTRACT.md) 中有规范说明，并在 [docs/AI-AGENTS.md](docs/AI-AGENTS.md) 中针对自动化进行了讲解。由代理编写的更改与人工更改遵循相同的审查标准，参见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+本项目欢迎 AI 和代理贡献者。本工具无界面且可脚本化：每条命令都以 JSON 作答（`"ok": true | false`），在 [CONTRACT.md](CONTRACT.md) 中有规范说明，并在 [docs/AI-AGENTS.md](docs/AI-AGENTS.md) 中针对自动化进行了讲解。由代理编写的更改与人工更改遵循相同的审查标准，参见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 文档
 
-完整文档位于 [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki)，每种语言一个页面。机器可读的命令契约在 [CONTRACT.md](CONTRACT.md)，版本历史在 [CHANGELOG.md](CHANGELOG.md)，报告指南在 [SECURITY.md](SECURITY.md)。每个 wiki 页面也翻译成了所有支持的语言，请从顶部的切换器中选择你的语言。
+完整文档位于 [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki)，每种语言一个页面。机器可读的命令契约在 [CONTRACT.md](CONTRACT.md)，版本历史在 [CHANGELOG.md](CHANGELOG.md)，报告指南在 [SECURITY.md](SECURITY.md)。除命令契约外，每个 wiki 页面都有翻译，请在页面顶部选择你的语言。
 
 ## 另见
 

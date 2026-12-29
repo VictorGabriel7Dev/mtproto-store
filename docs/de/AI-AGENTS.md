@@ -32,7 +32,7 @@ mtproto-store ist dafür gebaut, von Skripten und Agenten gesteuert zu werden, n
 
 ## Der Vertrag in einem Absatz
 
-Jeder Befehl gibt genau ein JSON-Objekt auf stdout aus und nichts anderes. Das Objekt trägt immer einen booleschen Wert `ok`. Bei Erfolg ist `ok` `true` und die befehlsspezifischen Felder sind vorhanden. Bei Fehlschlag ist `ok` `false`, ein stabiler `code`-Code und eine menschliche `message` werden gesetzt, und der Prozess endet mit einem Exit-Code ungleich null. Parse stdout als JSON, verzweige anhand von `ok`, und scrape niemals menschlichen Text. Die einzige Ausnahme ist `download --stdout`: Es schreibt die Bytes des Objekts nach stdout, gibt bei Erfolg kein JSON aus und sendet das Fehlerobjekt an stderr.
+Jeder Befehl gibt genau ein JSON-Objekt auf stdout aus und nichts anderes. Das Objekt trägt immer einen booleschen Wert `ok`. Bei Erfolg ist `ok` `true` und die befehlsspezifischen Felder sind vorhanden. Bei Fehlschlag ist `ok` `false`, ein stabiler Fehlercode `code` und eine menschliche `message` werden gesetzt, und der Prozess endet mit einem Exit-Code ungleich null. Parse stdout als JSON, verzweige anhand von `ok`, und scrape niemals menschlichen Text. Die einzige Ausnahme ist `download --stdout`: Es schreibt die Bytes des Objekts nach stdout, gibt bei Erfolg kein JSON aus und sendet das Fehlerobjekt an stderr.
 
 ## Sichere Steuerung
 
@@ -42,6 +42,7 @@ Jeder Befehl gibt genau ein JSON-Objekt auf stdout aus und nichts anderes. Das O
 - Bei großen Eingaben teilt das Tool ein Objekt in Teile plus ein Manifest auf, sodass ein Aufrufer mit dem einzigen zurückgegebenen Handle arbeitet, nicht mit den einzelnen Teilen.
 - Setze `MTPROTO_STORE_AGE_PASSPHRASE` (oder einen Empfänger), um Chiffretext zu speichern, und bewahre den Schlüssel auf, ohne ihn können die Daten nicht wiederhergestellt werden.
 - Rechne beim Telegram-Throttling mit FLOOD_WAIT-Backoff, gib langen Vorgängen ein großzügiges Timeout (`MTPROTO_STORE_TIMEOUT_SEC`).
+- Ein abgeschlossenes `verify` liefert `ok: true`, auch wenn das Objekt beschädigt ist. Prüfe zusätzlich `verified`.
 
 ## Als Agent mitwirken
 

@@ -34,7 +34,7 @@ Tack för att du hjälper till att förbättra mtproto-store. Människor och AI-
 
 - Öppna ett ärende (eller kontakta någon nedan) innan en stor ändring, så att inriktningen fastställs först.
 - Håll omfånget smalt: en rättelse eller funktion per pull request.
-- Följ husets konventioner: idiomatisk Go (`gofmt`, `go vet` rent), det huvudlösa JSON-kontraktet i [CONTRACT.md](../../CONTRACT.md), korta kodkommentarer och den fullständiga kontaktkedjebannern på varje källfil.
+- Följ husets konventioner: idiomatisk Go (`gofmt`, `go vet` rent), det huvudlösa JSON-kontraktet i [CONTRACT.md](../../CONTRACT.md), korta kodkommentarer och projektbannern på varje källfil (utom tester).
 - Byggen är alltid release, aldrig debug.
 - Översättningar måste bevara diakritiska tecken (ingen ASCII-vikning), och `CHANGELOG.md` förblir enbart på engelska.
 

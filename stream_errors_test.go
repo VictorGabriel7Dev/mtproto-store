@@ -115,7 +115,7 @@ func TestDecryptStreamErrorCodes(t *testing.T) {
 	}{
 		{"wrong key", send, io.Discard, newIdentity(t), "ERR_DECRYPT"},
 		{"tampered", tampered, io.Discard, id, "ERR_DECRYPT"},
-		{"output fails", send, failingWriter{errors.New("disk full")}, id, "ERR_DECRYPT"},
+		{"output fails", send, failingWriter{errors.New("disk full")}, id, "ERR_DOWNLOAD"},
 		{"transfer fails", broken, io.Discard, id, "ERR_DOWNLOAD"},
 	}
 	for _, tc := range cases {
@@ -204,7 +204,7 @@ func testRollback(t *testing.T, timeout time.Duration, onStall func(), want erro
 		SessionStorage: &session.StorageMemory{},
 		DCList:         srv.List(),
 	})
-	err := runTransfer(ctx, client, timeout, func(ctx context.Context) error {
+	err := runClient(ctx, client, timeout, func(ctx context.Context) error {
 		api := client.API()
 		_, _, _, e := uploadStream(ctx, api, uploader.NewUploader(api), &tg.InputPeerChannel{ChannelID: 1, AccessHash: 1},
 			io.LimitReader(zeroReader{}, 3<<20), "x", "", "", false, nil)
@@ -251,7 +251,7 @@ func TestRunTransferKeepsOperationCode(t *testing.T) {
 				SessionStorage: &session.StorageMemory{},
 				DCList:         srv.List(),
 			})
-			err := runTransfer(ctx, client, tc.timeout, func(ctx context.Context) error {
+			err := runClient(ctx, client, tc.timeout, func(ctx context.Context) error {
 				if tc.signal {
 					p, _ := os.FindProcess(os.Getpid())
 					_ = p.Signal(syscall.SIGTERM)

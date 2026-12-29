@@ -32,7 +32,7 @@ mtproto-store dibangun untuk digerakkan oleh skrip dan agen, bukan hanya manusia
 
 ## Kontrak dalam satu paragraf
 
-Setiap perintah mencetak tepat satu objek JSON ke stdout dan tidak ada yang lain. Objek itu selalu membawa boolean `ok`. Saat berhasil `ok` bernilai `true` dan bidang-bidang khusus perintah hadir. Saat gagal `ok` bernilai `false`, kode `code` yang stabil dan `message` untuk manusia disetel, serta proses keluar dengan kode bukan nol. Uraikan stdout sebagai JSON, bercabanglah berdasarkan `ok`, dan jangan pernah mengais teks manusia. Satu-satunya pengecualian adalah `download --stdout`: perintah ini menulis byte objek ke stdout, tidak mencetak JSON saat berhasil, dan mengirim objek galat ke stderr.
+Setiap perintah mencetak tepat satu objek JSON ke stdout dan tidak ada yang lain. Objek itu selalu membawa boolean `ok`. Saat berhasil `ok` bernilai `true` dan bidang-bidang khusus perintah hadir. Saat gagal `ok` bernilai `false`, kode galat `code` yang stabil dan `message` untuk manusia disetel, serta proses keluar dengan kode bukan nol. Uraikan stdout sebagai JSON, bercabanglah berdasarkan `ok`, dan jangan pernah mengais teks manusia. Satu-satunya pengecualian adalah `download --stdout`: perintah ini menulis byte objek ke stdout, tidak mencetak JSON saat berhasil, dan mengirim objek galat ke stderr.
 
 ## Menggerakkannya dengan aman
 
@@ -42,6 +42,7 @@ Setiap perintah mencetak tepat satu objek JSON ke stdout dan tidak ada yang lain
 - Untuk masukan besar, alat ini memecah objek menjadi beberapa bagian plus sebuah manifest, sehingga pemanggil bekerja dengan satu handle yang dikembalikan, bukan bagian-bagian individual.
 - Atur `MTPROTO_STORE_AGE_PASSPHRASE` (atau penerima) untuk menyimpan ciphertext, dan simpan kuncinya, tanpanya data tidak dapat dipulihkan.
 - Harapkan backoff FLOOD_WAIT saat Telegram membatasi laju, berikan operasi yang panjang batas waktu yang longgar (`MTPROTO_STORE_TIMEOUT_SEC`).
+- `verify` yang selesai mengembalikan `ok: true` meskipun objeknya rusak. Periksa juga `verified`.
 
 ## Berkontribusi sebagai agen
 

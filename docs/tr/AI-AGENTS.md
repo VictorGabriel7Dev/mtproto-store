@@ -32,7 +32,7 @@ mtproto-store, yalnızca insanlar tarafından değil, betikler ve aracılar tara
 
 ## Tek paragrafta sözleşme
 
-Her komut stdout'a tam olarak bir JSON nesnesi yazar ve başka hiçbir şey yazmaz. Nesne her zaman bir boolean `ok` taşır. Başarıda `ok` değeri `true` olur ve komuta özgü alanlar bulunur. Başarısızlıkta `ok` değeri `false` olur, kararlı bir `code` kodu ile insana yönelik bir `message` ayarlanır ve işlem sıfır olmayan kodla çıkar. stdout'u JSON olarak ayrıştırın, `ok` değerine göre dallanın ve asla insana yönelik metni kazımayın. Tek istisna `download --stdout` komutudur: nesnenin baytlarını stdout'a yazar, başarıda JSON yazdırmaz ve hata nesnesini stderr'e gönderir.
+Her komut stdout'a tam olarak bir JSON nesnesi yazar ve başka hiçbir şey yazmaz. Nesne her zaman bir boolean `ok` taşır. Başarıda `ok` değeri `true` olur ve komuta özgü alanlar bulunur. Başarısızlıkta `ok` değeri `false` olur, kararlı bir `code` hata kodu ile insana yönelik bir `message` ayarlanır ve işlem sıfır olmayan kodla çıkar. stdout'u JSON olarak ayrıştırın, `ok` değerine göre dallanın ve asla insana yönelik metni kazımayın. Tek istisna `download --stdout` komutudur: nesnenin baytlarını stdout'a yazar, başarıda JSON yazdırmaz ve hata nesnesini stderr'e gönderir.
 
 ## Onu güvenle sürmek
 
@@ -42,6 +42,7 @@ Her komut stdout'a tam olarak bir JSON nesnesi yazar ve başka hiçbir şey yazm
 - Büyük girdiler için araç, bir nesneyi parçalara artı bir manifeste böler, böylece çağırıcı tek tek parçalarla değil, döndürülen tek bir tutamaçla çalışır.
 - Şifreli metin depolamak için `MTPROTO_STORE_AGE_PASSPHRASE` (veya bir alıcı) ayarlayın ve anahtarı saklayın, onsuz veriler kurtarılamaz.
 - Telegram hız kısıtlaması sırasında FLOOD_WAIT geri çekilmesini bekleyin, uzun işlemlere cömert bir zaman aşımı verin (`MTPROTO_STORE_TIMEOUT_SEC`).
+- Tamamlanan bir `verify`, nesne hasarlı olsa bile `ok: true` döndürür. `verified` değerini de denetleyin.
 
 ## Aracı olarak katkıda bulunmak
 

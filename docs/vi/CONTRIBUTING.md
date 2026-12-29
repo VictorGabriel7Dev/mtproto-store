@@ -34,7 +34,7 @@ Cảm ơn bạn đã giúp cải thiện mtproto-store. Người đóng góp là
 
 - Hãy mở một issue (hoặc liên hệ một đầu mối bên dưới) trước khi thực hiện thay đổi lớn, để thống nhất hướng đi trước.
 - Giữ phạm vi hẹp: mỗi pull request chỉ một bản sửa lỗi hoặc một tính năng.
-- Tuân theo quy ước của dự án: Go đúng chuẩn (`gofmt`, `go vet` sạch lỗi), hợp đồng JSON không giao diện trong [CONTRACT.md](../../CONTRACT.md), chú thích mã ngắn gọn, và banner chuỗi liên hệ đầy đủ trên mọi tệp nguồn.
+- Tuân theo quy ước của dự án: Go đúng chuẩn (`gofmt`, `go vet` sạch lỗi), hợp đồng JSON không giao diện trong [CONTRACT.md](../../CONTRACT.md), chú thích mã ngắn gọn, và banner của dự án trên mọi tệp nguồn (trừ các tệp kiểm thử).
 - Các bản dựng luôn là release, không bao giờ là debug.
 - Bản dịch phải giữ nguyên dấu phụ (không rút gọn về ASCII), và `CHANGELOG.md` chỉ dùng tiếng Anh.
 

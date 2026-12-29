@@ -41,12 +41,12 @@ Geen Python, geen bot-API, geen externe runtime. Een enkele statische Go-binary 
 ## Wat het doet
 
 - Meldt zich aan bij een Telegram-**gebruikersaccount** (telefoonnummer -> inlogcode -> optioneel 2FA-wachtwoord) en emuleert daarbij de officiële Telegram Desktop-client, wat sessies stabiel houdt en uitlogconflicten met andere clients voorkomt.
-- Slaat willekeurige bestanden op als **in stukken verdeelde uploads** in een privékanaal en omzeilt zo de groottelimieten voor bots (tot 2 GB per bestand, of 4 GB met Telegram Premium).
-- Maakt of hergebruikt zijn eigen privé-**opslagkanaal**, gemarkeerd met een configureerbaar achtervoegsel, zodat het altijd alleen zijn eigen kanalen aanraakt.
+- Slaat willekeurige bestanden op als **in stukken verdeelde uploads** in een privékanaal en omzeilt zo de groottelimieten voor bots. Elk opgeslagen document bevat maximaal 1999 MiB, en grotere bestanden worden automatisch gesplitst.
+- Maakt of hergebruikt zijn eigen privé-**opslagkanaal**, gemarkeerd met een configureerbaar achtervoegsel, en kiest alleen kanalen die door jouw account zijn aangemaakt (of het kanaal dat je vastzet met `--channel-id`).
 - Splitst bestanden **van elke grootte** over meerdere documenten die door een manifest zijn verbonden, zodat de limiet per bestand nooit een enkel object beperkt, en onderdelen worden bij het downloaden weer samengevoegd en op integriteit gecontroleerd.
-- Verifieert de integriteit met een opgeslagen **sha256**, automatisch gecontroleerd bij het downloaden, en een `verify`-commando hercontroleert een opgeslagen object zonder het te downloaden.
+- Verifieert de integriteit met een opgeslagen **sha256**, automatisch gecontroleerd bij het downloaden, en een `verify`-commando hercontroleert een opgeslagen object zonder het naar schijf te schrijven.
 - Optionele **versleuteling aan de clientzijde** met [age](https://age-encryption.org) (optioneel, standaard uit), waardoor payloads privé blijven voor de server.
-- **Streamt** een object rechtstreeks vanaf stdin (`upload --stdin`) of naar stdout (`download --stdout`), zodat een producent of consument willekeurig grote gegevens door `tar` kan leiden zonder ze eerst op schijf te zetten.
+- **Streamt** een object rechtstreeks vanaf stdin (`upload --stdin`) of naar stdout (`download --stdout`), zodat een producent of consument willekeurig grote gegevens door `tar` kan leiden zonder eerst het hele object op schijf te zetten (een upload bewaart telkens één onderdeel in de toestandsmap).
 - Toont een lijst van opgeslagen items, weerstaat FLOOD_WAIT-beperking en drukt machineleesbare JSON af op stdout (niet-nul exitcode bij een fout) voor eenvoudig scripten.
 
 Gebouwd op [`gotd/td`](https://github.com/gotd/td) (pure-Go MTProto).
@@ -56,6 +56,8 @@ Gebouwd op [`gotd/td`](https://github.com/gotd/td) (pure-Go MTProto).
 Download een vooraf gebouwde binary voor je platform van de [nieuwste release](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest), voor Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) en Windows (amd64, arm64), waarbij elke release ook `SHA256SUMS.txt` levert. De statische Linux-binaries draaien ook op Android. Of bouw vanaf de bron (hieronder).
 
 ## Bouwen
+
+Vereist Go 1.26 of nieuwer.
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mtproto-store .
@@ -75,11 +77,11 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `-s -w -trimpath` | ~16 MB |
 | het bovenstaande, daarna `upx --best --lzma` | ~5-6 MB |
 
-De MTProto-stack (`gotd/td` plus een TLS-camouflageresolver die Telegram Desktop nabootst) vormt het grootste deel van de grootte. CI publiceert **UPX-gecomprimeerde** release-binaries voor elk doel, en UPX pakt zichzelf bij het opstarten uit met verwaarloosbare overhead. Als je liever geen ingepakte binaries levert, is de ongecomprimeerde `-s -w`-build de terugvaloptie.
+De MTProto-stack (`gotd/td` plus een TLS-camouflageresolver die Telegram Desktop nabootst) vormt het grootste deel van de grootte. CI comprimeert de release-binaries voor Linux met **UPX**, dat zichzelf bij het opstarten uitpakt met verwaarloosbare overhead. De binaries voor macOS en Windows worden ongecomprimeerd gepubliceerd. Als je liever geen ingepakte binaries levert, is de ongecomprimeerde `-s -w`-build de terugvaloptie.
 
 ## Gebruik
 
-Elk commando drukt één JSON-object af op stdout (`"ok": true | false`).
+Elk commando drukt één JSON-object af op stdout (`"ok": true | false`), behalve `download --stdout`, dat het object zelf schrijft.
 
 | Commando | Doel |
 |---|---|
@@ -92,13 +94,13 @@ Elk commando drukt één JSON-object af op stdout (`"ok": true | false`).
 | `upload --stdin --name <name>` | Upload een stream gelezen van stdin als één object |
 | `download --ref <id> --out <path> [flags]` | Download een opgeslagen object (weer samengevoegd en op integriteit geverifieerd) |
 | `download --ref <id> --stdout` | Schrijft een opgeslagen object naar stdout (payload naar stdout, fouten naar stderr) |
-| `verify --ref <id>` | Controleer de sha256 van een opgeslagen object opnieuw zonder het te downloaden |
+| `verify --ref <id>` | Controleer de sha256 van een opgeslagen object opnieuw zonder het naar schijf te schrijven (de gegevens worden wel overgedragen) |
 | `delete --ref <id>[,<id>...]` | Verwijder een of meer opgeslagen items (ook de onderdelen van een gesplitst object) |
 | `list-remote` (alias `list-backups`) | Toon een lijst van opgeslagen items |
 | `meta --ref <id>` | Toon de opgeslagen metadata van één item zonder te downloaden |
 | `usage` | Rapporteer hoeveel objecten en bytes zijn opgeslagen |
 | `version` (aliases `--version`, `-v`) | Toont de versie en commit van de build |
-| `logout` | Verwijder de lokale sessie |
+| `logout` | Beëindig de sessie bij Telegram en verwijder haar lokaal |
 
 ## Configuratie (omgeving)
 
@@ -116,9 +118,10 @@ Elk commando drukt één JSON-object af op stdout (`"ok": true | false`).
 | `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (geen) | Leest de age-wachtwoordzin uit een bestand in plaats van de omgeving (houdt deze buiten `/proc/<pid>/environ`) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (geen) | age X25519-publieke sleutel(s) om naar te versleutelen (asymmetrisch) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (geen) | age X25519-geheime sleutel, of een pad daarnaartoe, om te ontsleutelen |
-| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Time-out per bewerking, in seconden |
+| `MTPROTO_STORE_REQUIRE_ENCRYPTION` | (geen) | Stel in op `1` om te weigeren iets onversleutelds op te slaan of te herstellen |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Time-out van een overdracht of het opvragen van een lijst, in seconden |
 
-**Opmerking over versleuteling:** Telegram-kanalen zijn niet end-to-end versleuteld. Stel `MTPROTO_STORE_AGE_PASSPHRASE` (of `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, of een ontvanger) in om cijfertekst op te slaan, de payload is dan privé voor de server, al geldt dat niet voor de bijschriftmetadata (naam, groottes). age is een geauthenticeerd formaat, dus bij een verkeerde sleutel of manipulatie mislukt de ontsleuteling in plaats van foutieve bytes op te leveren, en er wordt geen aparte hash van de leesbare tekst opgeslagen. Bewaar de wachtwoordzin of sleutel veilig: zonder deze kunnen versleutelde objecten niet worden hersteld.
+**Opmerking over versleuteling:** Telegram-kanalen zijn niet end-to-end versleuteld. Stel `MTPROTO_STORE_AGE_PASSPHRASE` (of `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, of een ontvanger) in om cijfertekst op te slaan, de payload is dan privé voor de server, al geldt dat niet voor de bijschriftmetadata (naam, groottes, label, bewerkings-id en uploadtijd). age is een geauthenticeerd formaat, dus bij een verkeerde sleutel of manipulatie mislukt de ontsleuteling in plaats van foutieve bytes op te leveren, en er wordt geen aparte hash van de leesbare tekst opgeslagen. Bewaar de wachtwoordzin of sleutel veilig: zonder deze kunnen versleutelde objecten niet worden hersteld.
 
 **Opmerking over de servicevoorwaarden:** de ingebouwde standaardwaarden emuleren de officiële Telegram Desktop-client. Verkrijg en stel voor je eigen implementaties je eigen `api_id` / `api_hash` in op <https://my.telegram.org> en bekijk de servicevoorwaarden van Telegram. Je bent zelf verantwoordelijk voor hoe je je account gebruikt.
 
@@ -129,11 +132,12 @@ De toestandsmap bevat alles wat het hulpmiddel tussen uitvoeringen bewaart, onde
 | Pad | Inhoud |
 |---|---|
 | `creds/telegram.session` | de geauthenticeerde **sessie** |
-| `dests/telegram.json` | de opgeloste verwijzing naar het opslagkanaal |
+| `dests/telegram.json` | de verwijzing naar het opslagkanaal, plus de id, de naam en het telefoonnummer van het account |
 | `staging/tg_auth.json` | kortstondige inlogtoestand (tussen `send-code` en `sign-in`) |
+| `staging/*.mtps` | tijdelijke uploadbestanden, verwijderd zodra de upload eindigt |
 | `logs/progress-*.json` | voortgang per bewerking |
 
-De **sessie is een gevoelige credential**: iedereen die haar kan lezen, beheert het account, zonder vraag om wachtwoord of 2FA. Het hulpmiddel maakt de map aan met `0700` en schrijft de sessie weg met `0600`, maar de echte bescherming is *waar* je `MTPROTO_STORE_STATE` naar laat wijzen. Houd die op privéopslag. Geef specifiek op Android de voorkeur aan **Credential-Encrypted**-opslag (bijv. onder `/data/misc_ce/<user>`), die pas wordt ontgrendeld nadat de gebruiker zich heeft geauthenticeerd, boven **Device-Encrypted**-opslag (bijv. `/data/adb`, die leesbaar is vóór de eerste ontgrendeling).
+De **sessie is een gevoelige credential**: iedereen die haar kan lezen, beheert het account, zonder vraag om wachtwoord of 2FA. Het hulpmiddel maakt de map aan met `0700` (een map die al bestaat, behoudt haar rechten) en schrijft de sessie weg met `0600`, maar de echte bescherming is *waar* je `MTPROTO_STORE_STATE` naar laat wijzen. Houd die op privéopslag. Geef specifiek op Android de voorkeur aan **Credential-Encrypted**-opslag (bijv. onder `/data/misc_ce/<user>`), die pas wordt ontgrendeld nadat de gebruiker zich heeft geauthenticeerd, boven **Device-Encrypted**-opslag (bijv. `/data/adb`, die leesbaar is vóór de eerste ontgrendeling).
 
 ## Dankbetuigingen
 
@@ -141,11 +145,11 @@ De kern van dit hulpmiddel is oorspronkelijk geschreven door **Ash ([@ash-iir](h
 
 ## AI-agents
 
-Dit project verwelkomt AI- en agentbijdragers. Het hulpmiddel is headless en scriptbaar: elk commando drukt één JSON-object af op stdout (`"ok": true | false`), gespecificeerd in [CONTRACT.md](CONTRACT.md) en voor automatisering toegelicht in [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Door agents geschreven wijzigingen worden aan dezelfde reviewlat gehouden als die van mensen, zie [CONTRIBUTING.md](CONTRIBUTING.md).
+Dit project verwelkomt AI- en agentbijdragers. Het hulpmiddel is headless en scriptbaar: elk commando antwoordt in JSON (`"ok": true | false`), gespecificeerd in [CONTRACT.md](CONTRACT.md) en voor automatisering toegelicht in [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Door agents geschreven wijzigingen worden aan dezelfde reviewlat gehouden als die van mensen, zie [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentatie
 
-Volledige documentatie staat in de [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), één pagina per taal. Het machineleesbare commandocontract staat in [CONTRACT.md](CONTRACT.md), de versiegeschiedenis in [CHANGELOG.md](CHANGELOG.md) en richtlijnen voor rapportage in [SECURITY.md](SECURITY.md). Elke wikipagina is ook vertaald naar alle ondersteunde talen, kies de jouwe uit de schakelaar bovenaan.
+Volledige documentatie staat in de [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), één pagina per taal. Het machineleesbare commandocontract staat in [CONTRACT.md](CONTRACT.md), de versiegeschiedenis in [CHANGELOG.md](CHANGELOG.md) en richtlijnen voor rapportage in [SECURITY.md](SECURITY.md). Elke wikipagina behalve het commandocontract is vertaald, kies je taal bovenaan de pagina.
 
 ## Zie ook
 

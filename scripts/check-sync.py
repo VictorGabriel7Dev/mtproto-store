@@ -26,7 +26,7 @@ Fails (exit 1) if the docs drift from the binary:
   - an MTPROTO_STORE_* environment variable read in code is not documented in
     README.md;
   - a translated README is missing a command row present in the reference;
-  - a translated document lags its English source: every `code` span, link target and
+  - a translated document lags its English source: every `code` span, web link and
     heading count must match (prose is free, facts are not);
   - any upstream branding leaks into a tracked file.
 The binary is read across every non-test .go file, not just main.go.
@@ -73,6 +73,7 @@ if errs_doc - errs_code:
 # --- command flags: parsed in code (fs.String and "--x" literals) must be in CONTRACT ---
 flags_code = set(re.findall(r'fs\.String\("([a-z][a-z0-9-]*)"', code))
 flags_code |= set(re.findall(r'"--([a-z][a-z0-9-]*)"', code))
+flags_code |= set(re.findall(r'"([a-z][a-z0-9-]*)": &', code))  # parseArgs tables
 flags_doc = set(re.findall(r'--([a-z][a-z0-9-]*)', contract))
 missing_flags = flags_code - flags_doc
 if missing_flags:

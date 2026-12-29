@@ -41,12 +41,12 @@ No Python, no bot API, no external runtime. A single static Go binary that logs 
 ## What it does
 
 - Logs into a Telegram **user account** (phone number -> login code -> optional 2FA password), emulating the official Telegram Desktop client, which keeps sessions stable and avoids logout conflicts with other clients.
-- Stores arbitrary files as **chunked uploads** in a private channel, bypassing bot size limits (up to 2 GB per file, or 4 GB with Telegram Premium).
-- Creates or reuses its own private **storage channel**, tagged with a configurable suffix so it only ever touches its own channels.
+- Stores arbitrary files as **chunked uploads** in a private channel, bypassing bot size limits. Each stored document holds up to 1999 MiB, and larger files are split automatically.
+- Creates or reuses its own private **storage channel**, tagged with a configurable suffix, and picks only channels your account created (or the one you pin with `--channel-id`).
 - Splits files **of any size** across multiple documents tied by a manifest, so the per-file ceiling never limits a single object, and parts are reassembled and integrity-checked on download.
-- Verifies integrity with a stored **sha256**, checked automatically on download, and a `verify` command re-checks a stored object without downloading it.
+- Verifies integrity with a stored **sha256**, checked automatically on download, and a `verify` command re-checks a stored object without writing it to disk.
 - Optional **client-side encryption** with [age](https://age-encryption.org) (opt-in, off by default), keeping payloads private from the server.
-- **Streams** an object straight in from stdin (`upload --stdin`) or out to stdout (`download --stdout`), so a producer or consumer can pipe arbitrarily large data through `tar` without staging it on disk.
+- **Streams** an object straight in from stdin (`upload --stdin`) or out to stdout (`download --stdout`), so a producer or consumer can pipe arbitrarily large data through `tar` without staging the whole object on disk (an upload keeps one part at a time in the state directory).
 - Lists stored items, resists FLOOD_WAIT throttling, and prints machine-readable JSON on stdout (non-zero exit on error) for easy scripting.
 
 Built on [`gotd/td`](https://github.com/gotd/td) (pure-Go MTProto).
@@ -56,6 +56,8 @@ Built on [`gotd/td`](https://github.com/gotd/td) (pure-Go MTProto).
 Download a prebuilt binary for your platform from the [latest release](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest), for Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) and Windows (amd64, arm64), each release also shipping `SHA256SUMS.txt`. The static Linux binaries also run on Android. Or build from source (below).
 
 ## Build
+
+Needs Go 1.26 or later.
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mtproto-store .
@@ -75,11 +77,11 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `-s -w -trimpath` | ~16 MB |
 | the above, then `upx --best --lzma` | ~5-6 MB |
 
-The MTProto stack (`gotd/td` plus a TLS-camouflage resolver that mimics Telegram Desktop) is the bulk of the size. CI publishes **UPX-compressed** release binaries for every target, and UPX self-extracts at startup with negligible overhead. If you prefer not to ship packed binaries, the uncompressed `-s -w` build is the fallback.
+The MTProto stack (`gotd/td` plus a TLS-camouflage resolver that mimics Telegram Desktop) is the bulk of the size. CI compresses the Linux release binaries with **UPX**, which self-extracts at startup with negligible overhead. The macOS and Windows binaries are published uncompressed. If you prefer not to ship packed binaries, the uncompressed `-s -w` build is the fallback.
 
 ## Usage
 
-Every command prints a single JSON object to stdout (`"ok": true | false`).
+Every command prints a single JSON object to stdout (`"ok": true | false`), except `download --stdout`, which writes the object itself.
 
 | Command | Purpose |
 |---|---|
@@ -92,13 +94,13 @@ Every command prints a single JSON object to stdout (`"ok": true | false`).
 | `upload --stdin --name <name>` | Upload a stream read from stdin as a single object |
 | `download --ref <id> --out <path> [flags]` | Download a stored object (reassembled and integrity-verified) |
 | `download --ref <id> --stdout` | Write a stored object to stdout (payload to stdout, errors to stderr) |
-| `verify --ref <id>` | Re-check a stored object's sha256 without downloading it |
+| `verify --ref <id>` | Re-check a stored object's sha256 without writing it to disk (the data is still transferred) |
 | `delete --ref <id>[,<id>...]` | Delete one or more stored items (a split object's parts too) |
 | `list-remote` (alias `list-backups`) | List stored items |
 | `meta --ref <id>` | Show one item's stored metadata without downloading |
 | `usage` | Report how many objects and bytes are stored |
 | `version` (aliases `--version`, `-v`) | Print the build version and commit |
-| `logout` | Drop the local session |
+| `logout` | End the session on Telegram and delete it locally |
 
 ## Configuration (environment)
 
@@ -116,9 +118,10 @@ Every command prints a single JSON object to stdout (`"ok": true | false`).
 | `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (none) | Read the age passphrase from a file instead of the environment (keeps it out of `/proc/<pid>/environ`) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (none) | age X25519 public key(s) to encrypt to (asymmetric) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (none) | age X25519 secret key, or a path to one, to decrypt |
-| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Per-operation timeout, in seconds |
+| `MTPROTO_STORE_REQUIRE_ENCRYPTION` | (none) | Set to `1` to refuse to store or restore anything unencrypted |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Timeout of a transfer or listing, in seconds |
 
-**Encryption note:** Telegram channels are not end-to-end encrypted. Set `MTPROTO_STORE_AGE_PASSPHRASE` (or `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, or a recipient) to store ciphertext, so the payload is then private from the server, though the caption metadata (original name and sizes) is not. age is an authenticated format, so a wrong key or any tampering fails decryption rather than yielding bad bytes, and no separate plaintext digest is stored. Keep the passphrase or key safe: without it, encrypted objects cannot be recovered.
+**Encryption note:** Telegram channels are not end-to-end encrypted. Set `MTPROTO_STORE_AGE_PASSPHRASE` (or `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, or a recipient) to store ciphertext, so the payload is then private from the server, though the caption metadata (name, sizes, label, operation id and upload time) is not. age is an authenticated format, so a wrong key or any tampering fails decryption rather than yielding bad bytes, and no separate plaintext digest is stored. Keep the passphrase or key safe: without it, encrypted objects cannot be recovered.
 
 **Terms of Service note:** the built-in defaults emulate the official Telegram Desktop client. For your own deployments, obtain and set your own `api_id` / `api_hash` at <https://my.telegram.org> and review Telegram's Terms of Service. You are responsible for how you use your account.
 
@@ -129,11 +132,12 @@ The state directory holds everything the tool keeps between runs, under `$MTPROT
 | Path | Contents |
 |---|---|
 | `creds/telegram.session` | the authenticated **session** |
-| `dests/telegram.json` | the resolved storage-channel reference |
+| `dests/telegram.json` | the storage channel reference, plus the account's id, name and phone number |
 | `staging/tg_auth.json` | short-lived login state (between `send-code` and `sign-in`) |
+| `staging/*.mtps` | temporary upload files, removed when the upload ends |
 | `logs/progress-*.json` | per-operation progress |
 
-The **session is a sensitive credential**: anyone who can read it controls the account, with no password or 2FA prompt. The tool creates the directory `0700` and writes the session `0600`, but the real protection is *where* you point `MTPROTO_STORE_STATE`. Keep it on private storage. On Android specifically, prefer **Credential-Encrypted** storage (e.g. under `/data/misc_ce/<user>`), which is unlocked only after the user authenticates, over **Device-Encrypted** storage (e.g. `/data/adb`, readable before first unlock).
+The **session is a sensitive credential**: anyone who can read it controls the account, with no password or 2FA prompt. The tool creates the directory `0700` (one that already exists keeps its permissions) and writes the session `0600`, but the real protection is *where* you point `MTPROTO_STORE_STATE`. Keep it on private storage. On Android specifically, prefer **Credential-Encrypted** storage (e.g. under `/data/misc_ce/<user>`), which is unlocked only after the user authenticates, over **Device-Encrypted** storage (e.g. `/data/adb`, readable before first unlock).
 
 ## Credits
 
@@ -141,11 +145,11 @@ The core of this tool was originally authored by **Ash ([@ash-iir](https://githu
 
 ## AI agents
 
-This project welcomes AI and agent contributors. The tool is headless and scriptable: every command prints a single JSON object on stdout (`"ok": true | false`), specified in [CONTRACT.md](CONTRACT.md) and explained for automation in [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Agent-authored changes are held to the same review bar as human ones, see [CONTRIBUTING.md](CONTRIBUTING.md).
+This project welcomes AI and agent contributors. The tool is headless and scriptable: every command answers in JSON (`"ok": true | false`), specified in [CONTRACT.md](CONTRACT.md) and explained for automation in [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Agent-authored changes are held to the same review bar as human ones, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation
 
-Full documentation lives in the [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), one page per language. The machine-readable command contract is in [CONTRACT.md](CONTRACT.md), the version history in [CHANGELOG.md](CHANGELOG.md), and reporting guidance in [SECURITY.md](SECURITY.md). Every wiki page is also translated to all supported languages, pick yours from the switcher at the top.
+Full documentation lives in the [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), one page per language. The machine-readable command contract is in [CONTRACT.md](CONTRACT.md), the version history in [CHANGELOG.md](CHANGELOG.md), and reporting guidance in [SECURITY.md](SECURITY.md). Every wiki page except the command contract is translated, pick your language at the top of the page.
 
 ## See also
 

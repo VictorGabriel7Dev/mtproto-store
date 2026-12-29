@@ -41,12 +41,12 @@ Kein Python, keine Bot-API, keine externe Laufzeitumgebung. Eine einzige statisc
 ## Was es macht
 
 - Meldet sich bei einem Telegram-**Benutzerkonto** an (Telefonnummer -> Login-Code -> optionales 2FA-Passwort) und emuliert den offiziellen Telegram-Desktop-Client, was die Sitzungen stabil hält und Logout-Konflikte mit anderen Clients vermeidet.
-- Speichert beliebige Dateien als **Chunk-Uploads** in einem privaten Kanal und umgeht so die Größenlimits von Bots (bis zu 2 GB pro Datei, oder 4 GB mit Telegram Premium).
-- Erstellt oder verwendet einen eigenen privaten **Speicherkanal**, der mit einem konfigurierbaren Suffix markiert ist, sodass er nur seine eigenen Kanäle anfasst.
+- Speichert beliebige Dateien als **Chunk-Uploads** in einem privaten Kanal und umgeht so die Größenlimits von Bots. Jedes gespeicherte Dokument fasst bis zu 1999 MiB, und größere Dateien werden automatisch aufgeteilt.
+- Erstellt einen eigenen privaten **Speicherkanal** oder verwendet ihn wieder, markiert ihn mit einem konfigurierbaren Suffix und wählt nur Kanäle aus, die dein Konto erstellt hat (oder den, den du mit `--channel-id` festlegst).
 - Teilt Dateien **beliebiger Größe** auf mehrere Dokumente auf, die durch ein Manifest verbunden sind, sodass die Obergrenze pro Datei ein einzelnes Objekt nie begrenzt, und die Teile werden beim Download wieder zusammengesetzt und auf Integrität geprüft.
-- Prüft die Integrität mit einem gespeicherten **sha256**, der beim Download automatisch kontrolliert wird, und ein `verify`-Befehl prüft ein gespeichertes Objekt erneut, ohne es herunterzuladen.
+- Prüft die Integrität mit einem gespeicherten **sha256**, der beim Download automatisch kontrolliert wird, und ein `verify`-Befehl prüft ein gespeichertes Objekt erneut, ohne es auf die Festplatte zu schreiben.
 - Optionale **clientseitige Verschlüsselung** mit [age](https://age-encryption.org) (opt-in, standardmäßig aus), die die Payloads vor dem Server privat hält.
-- **Streamt** ein Objekt direkt von stdin (`upload --stdin`) oder nach stdout (`download --stdout`), sodass ein Erzeuger oder Verbraucher beliebig große Daten durch `tar` leiten kann, ohne sie auf der Festplatte zwischenzuspeichern.
+- **Streamt** ein Objekt direkt von stdin (`upload --stdin`) oder nach stdout (`download --stdout`), sodass ein Erzeuger oder Verbraucher beliebig große Daten durch `tar` leiten kann, ohne das ganze Objekt auf der Festplatte zwischenzuspeichern (ein Upload hält jeweils nur einen Teil im Statusverzeichnis).
 - Listet gespeicherte Elemente auf, widersteht der FLOOD_WAIT-Drosselung und gibt maschinenlesbares JSON auf stdout aus (Exit-Code ungleich null bei Fehlern), was das Skripten erleichtert.
 
 Aufgebaut auf [`gotd/td`](https://github.com/gotd/td) (reines Go-MTProto).
@@ -56,6 +56,8 @@ Aufgebaut auf [`gotd/td`](https://github.com/gotd/td) (reines Go-MTProto).
 Lade eine vorkompilierte Binärdatei für deine Plattform aus dem [neuesten Release](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) herunter, für Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) und Windows (amd64, arm64), wobei jedes Release auch `SHA256SUMS.txt` mitliefert. Die statischen Linux-Binärdateien laufen auch auf Android. Oder baue aus dem Quellcode (unten).
 
 ## Build
+
+Benötigt Go 1.26 oder neuer.
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mtproto-store .
@@ -75,11 +77,11 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `-s -w -trimpath` | ~16 MB |
 | das Obige, dann `upx --best --lzma` | ~5-6 MB |
 
-Der MTProto-Stack (`gotd/td` plus ein TLS-Tarnungs-Resolver, der Telegram Desktop nachahmt) macht den Großteil der Größe aus. Die CI veröffentlicht **UPX-komprimierte** Release-Binärdateien für jedes Ziel, und UPX entpackt sich beim Start selbst mit vernachlässigbarem Overhead. Wenn du lieber keine gepackten Binärdateien ausliefern möchtest, ist der unkomprimierte `-s -w`-Build die Alternative.
+Der MTProto-Stack (`gotd/td` plus ein TLS-Tarnungs-Resolver, der Telegram Desktop nachahmt) macht den Großteil der Größe aus. Die CI komprimiert die Linux-Release-Binärdateien mit **UPX**, das sich beim Start mit vernachlässigbarem Overhead selbst entpackt. Die Binärdateien für macOS und Windows werden unkomprimiert veröffentlicht. Wenn du lieber keine gepackten Binärdateien ausliefern möchtest, ist der unkomprimierte `-s -w`-Build die Alternative.
 
 ## Verwendung
 
-Jeder Befehl gibt ein einzelnes JSON-Objekt auf stdout aus (`"ok": true | false`).
+Jeder Befehl gibt ein einzelnes JSON-Objekt auf stdout aus (`"ok": true | false`), außer `download --stdout`, das das Objekt selbst schreibt.
 
 | Befehl | Zweck |
 |---|---|
@@ -92,13 +94,13 @@ Jeder Befehl gibt ein einzelnes JSON-Objekt auf stdout aus (`"ok": true | false`
 | `upload --stdin --name <name>` | Lädt einen von stdin gelesenen Datenstrom als ein einzelnes Objekt hoch |
 | `download --ref <id> --out <path> [flags]` | Lädt ein gespeichertes Objekt herunter (zusammengesetzt und integritätsgeprüft) |
 | `download --ref <id> --stdout` | Schreibt ein gespeichertes Objekt nach stdout (Payload nach stdout, Fehler nach stderr) |
-| `verify --ref <id>` | Prüft den sha256 eines gespeicherten Objekts erneut, ohne es herunterzuladen |
+| `verify --ref <id>` | Prüft den sha256 eines gespeicherten Objekts erneut, ohne es auf die Festplatte zu schreiben (die Daten werden trotzdem übertragen) |
 | `delete --ref <id>[,<id>...]` | Löscht ein oder mehrere gespeicherte Elemente (auch die Teile eines aufgeteilten Objekts) |
 | `list-remote` (Alias `list-backups`) | Listet die gespeicherten Elemente auf |
 | `meta --ref <id>` | Zeigt die gespeicherten Metadaten eines Elements an, ohne es herunterzuladen |
 | `usage` | Meldet, wie viele Objekte und Bytes gespeichert sind |
 | `version` (aliases `--version`, `-v`) | Gibt Version und Commit des Builds aus |
-| `logout` | Verwirft die lokale Sitzung |
+| `logout` | Beendet die Sitzung bei Telegram und löscht sie lokal |
 
 ## Konfiguration (Umgebung)
 
@@ -116,9 +118,10 @@ Jeder Befehl gibt ein einzelnes JSON-Objekt auf stdout aus (`"ok": true | false`
 | `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (keiner) | Liest die age-Passphrase aus einer Datei statt aus der Umgebung (hält sie aus `/proc/<pid>/environ` heraus) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (keiner) | age-X25519-öffentliche-Schlüssel, zu denen verschlüsselt wird (asymmetrisch) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (keiner) | age-X25519-geheimer-Schlüssel, oder ein Pfad dazu, zum Entschlüsseln |
-| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Timeout pro Vorgang, in Sekunden |
+| `MTPROTO_STORE_REQUIRE_ENCRYPTION` | (keiner) | Auf `1` setzen, um das Speichern oder Wiederherstellen von Unverschlüsseltem zu verweigern |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Timeout einer Übertragung oder Auflistung, in Sekunden |
 
-**Hinweis zur Verschlüsselung:** Telegram-Kanäle sind nicht Ende-zu-Ende-verschlüsselt. Setze `MTPROTO_STORE_AGE_PASSPHRASE` (oder `MTPROTO_STORE_AGE_PASSPHRASE_FILE` oder einen Empfänger), um Chiffretext zu speichern, sodass die Payload dann vor dem Server privat ist, auch wenn die Beschriftungs-Metadaten (Name, Größen) es nicht sind. age ist ein authentifiziertes Format, daher schlägt die Entschlüsselung bei einem falschen Schlüssel oder einer Manipulation fehl, statt fehlerhafte Bytes zu liefern, und es wird kein separater Klartext-Hash gespeichert. Bewahre die Passphrase oder den Schlüssel sicher auf, ohne sie können verschlüsselte Objekte nicht wiederhergestellt werden.
+**Hinweis zur Verschlüsselung:** Telegram-Kanäle sind nicht Ende-zu-Ende-verschlüsselt. Setze `MTPROTO_STORE_AGE_PASSPHRASE` (oder `MTPROTO_STORE_AGE_PASSPHRASE_FILE` oder einen Empfänger), um Chiffretext zu speichern, sodass die Payload dann vor dem Server privat ist, auch wenn die Beschriftungs-Metadaten (Name, Größen, Label, Vorgangs-ID und Upload-Zeitpunkt) es nicht sind. age ist ein authentifiziertes Format, daher schlägt die Entschlüsselung bei einem falschen Schlüssel oder einer Manipulation fehl, statt fehlerhafte Bytes zu liefern, und es wird kein separater Klartext-Hash gespeichert. Bewahre die Passphrase oder den Schlüssel sicher auf, ohne sie können verschlüsselte Objekte nicht wiederhergestellt werden.
 
 **Hinweis zu den Nutzungsbedingungen:** Die eingebauten Standardwerte emulieren den offiziellen Telegram-Desktop-Client. Für deine eigenen Deployments beschaffe und setze deine eigene `api_id` / `api_hash` unter <https://my.telegram.org> und prüfe die Nutzungsbedingungen von Telegram. Du bist dafür verantwortlich, wie du dein Konto nutzt.
 
@@ -129,11 +132,12 @@ Das Statusverzeichnis enthält alles, was das Tool zwischen den Läufen behält,
 | Pfad | Inhalt |
 |---|---|
 | `creds/telegram.session` | die authentifizierte **Sitzung** |
-| `dests/telegram.json` | die aufgelöste Speicherkanal-Referenz |
+| `dests/telegram.json` | die Speicherkanal-Referenz sowie ID, Name und Telefonnummer des Kontos |
 | `staging/tg_auth.json` | kurzlebiger Login-Status (zwischen `send-code` und `sign-in`) |
+| `staging/*.mtps` | temporäre Upload-Dateien, die nach Ende des Uploads entfernt werden |
 | `logs/progress-*.json` | Fortschritt pro Vorgang |
 
-Die **Sitzung ist ein sensibles Anmeldedatum**: Wer sie lesen kann, kontrolliert das Konto, ohne Passwort- oder 2FA-Abfrage. Das Tool erstellt das Verzeichnis als `0700` und schreibt die Sitzung als `0600`, aber der eigentliche Schutz ist, *wohin* du `MTPROTO_STORE_STATE` zeigen lässt. Halte es auf privatem Speicher. Speziell auf Android bevorzuge den **Credential-Encrypted**-Speicher (z. B. unter `/data/misc_ce/<user>`), der erst nach der Authentifizierung des Benutzers entsperrt wird, gegenüber dem **Device-Encrypted**-Speicher (z. B. `/data/adb`, der schon vor dem ersten Entsperren lesbar ist).
+Die **Sitzung ist ein sensibles Anmeldedatum**: Wer sie lesen kann, kontrolliert das Konto, ohne Passwort- oder 2FA-Abfrage. Das Tool erstellt das Verzeichnis als `0700` (ein bereits vorhandenes behält seine Berechtigungen) und schreibt die Sitzung als `0600`, aber der eigentliche Schutz ist, *wohin* du `MTPROTO_STORE_STATE` zeigen lässt. Halte es auf privatem Speicher. Speziell auf Android bevorzuge den **Credential-Encrypted**-Speicher (z. B. unter `/data/misc_ce/<user>`), der erst nach der Authentifizierung des Benutzers entsperrt wird, gegenüber dem **Device-Encrypted**-Speicher (z. B. `/data/adb`, der schon vor dem ersten Entsperren lesbar ist).
 
 ## Danksagungen
 
@@ -141,11 +145,11 @@ Der Kern dieses Tools wurde ursprünglich von **Ash ([@ash-iir](https://github.c
 
 ## KI-Agenten
 
-Dieses Projekt begrüßt KI- und Agenten-Mitwirkende. Das Tool ist headless und skriptbar: Jeder Befehl gibt ein einzelnes JSON-Objekt auf stdout aus (`"ok": true | false`), spezifiziert in [CONTRACT.md](CONTRACT.md) und für die Automatisierung erklärt in [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Von Agenten verfasste Änderungen werden an denselben Prüfmaßstab gehalten wie menschliche, siehe [CONTRIBUTING.md](CONTRIBUTING.md).
+Dieses Projekt begrüßt KI- und Agenten-Mitwirkende. Das Tool ist headless und skriptbar: Jeder Befehl antwortet in JSON (`"ok": true | false`), spezifiziert in [CONTRACT.md](CONTRACT.md) und für die Automatisierung erklärt in [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Von Agenten verfasste Änderungen werden an denselben Prüfmaßstab gehalten wie menschliche, siehe [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Dokumentation
 
-Die vollständige Dokumentation befindet sich im [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), eine Seite pro Sprache. Der maschinenlesbare Befehlsvertrag steht in [CONTRACT.md](CONTRACT.md), die Versionshistorie in [CHANGELOG.md](CHANGELOG.md), und die Hinweise zum Melden in [SECURITY.md](SECURITY.md). Jede Wiki-Seite ist ebenfalls in alle unterstützten Sprachen übersetzt, wähle deine über den Umschalter oben.
+Die vollständige Dokumentation befindet sich im [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), eine Seite pro Sprache. Der maschinenlesbare Befehlsvertrag steht in [CONTRACT.md](CONTRACT.md), die Versionshistorie in [CHANGELOG.md](CHANGELOG.md), und die Hinweise zum Melden in [SECURITY.md](SECURITY.md). Alle Wiki-Seiten außer dem Befehlsvertrag sind übersetzt, wähle deine Sprache oben auf der Seite.
 
 ## Siehe auch
 

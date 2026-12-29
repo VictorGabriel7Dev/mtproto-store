@@ -30,6 +30,46 @@
 
 All notable changes to mtproto-store are documented here.
 
+## v1.5.0 - 2026-12-29
+
+Fixes found in a full review of every command, plus an option that refuses anything unencrypted. Stored objects are unchanged. JSON shapes only gain fields (`skipped`, `revoked`).
+
+**Which channel is used**
+
+- **`check-auth` and `sign-in` no longer replace the saved channel.** They saved the first channel whose title ends in the storage tag, so a channel pinned with `--channel-id` could be swapped for another, and later uploads and listings went there. If stored objects seemed to vanish from `list-remote`, they are still in the previous channel: pin it again with `init-storage --channel-id`.
+- **`init-storage` never creates a second channel because of a failed lookup.** It fails with `ERR_INIT_STORAGE` instead.
+- **A channel is only discovered by its tag if your account created it.** A group or someone else's channel with a matching name is ignored. Any channel can still be pinned by id.
+- **`--dest <channel id>` is honored.** It was ignored whenever a channel was saved, so a `delete` could reach the wrong one.
+
+**Data safety**
+
+- **`delete` keeps a manifest it cannot read.** v1.4.2 covered the part list, but a failure one step earlier still deleted the manifest and left its parts behind.
+- **`delete` removes only parts.** A forged manifest in a shared channel could name other objects and take them along.
+- **A failed upload leaves no object that looks complete.** When the answer to the last step was lost, the parts were deleted but the manifest stayed listed.
+- **A file that changes while it is being uploaded is refused.** It was stored with a sha256 that no longer matched, and could never be downloaded.
+- **`upload --dir` reports what it leaves out** in `skipped`, and fails on a file it cannot read. Dangling links were dropped silently, and a FIFO blocked the command forever.
+- **A failed `download` leaves no decrypted temp file behind**, and `--out` refuses to replace a directory or special file.
+
+**Security**
+
+- **New `MTPROTO_STORE_REQUIRE_ENCRYPTION`.** Set to `1`, it refuses to store or restore anything unencrypted, for example when the passphrase variable turned out empty.
+- **`logout` tells whether Telegram ended the session** (`revoked`). It answered `ok` even when the server could not be reached and the session stayed valid. It also refuses arguments, so `logout --help` no longer logs out.
+- **A forged object can no longer demand gigabytes of memory** to check its passphrase.
+
+**Errors and limits**
+
+- **A server that cannot be asked is `ERR_CLIENT`, never `ERR_NOT_AUTH`.** A network failure looked like a logged-out session. For the same reason `send-code` no longer requests a code when it could not check the current session.
+- **An unreachable server ends the command on time.** It took up to 45 seconds beyond the timeout.
+- **`download --stdout` honors the timeout when the reader stalls**, and reports every error on stderr, bad flags included. A full disk on the reading side is `ERR_DOWNLOAD`, not `ERR_DECRYPT`.
+- **`list-remote` and `delete` follow `MTPROTO_STORE_TIMEOUT_SEC`** instead of 45 seconds, which a large channel could exceed. Commands with a fixed limit report their own error code when they reach it.
+- **A flag without its value, an extra argument and an `--opid` that is a path are refused.** `delete --ref 5, 7` used to delete only 7.
+- **`MTPROTO_STORE_PART_KB` below 512 works by itself.** Every transfer was refused unless `MTPROTO_STORE_CHUNK_MB` was lowered too.
+- **SIGTERM ends every command with the usual JSON error**, not only transfers.
+
+**Documentation**
+
+- README, contract and security notes were checked statement by statement against the binary and corrected, in every language. The [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki) has working links and a language list on every page.
+
 ## v1.4.3 - 2026-12-28
 
 Fixes the 32-bit builds. Commands, flags, JSON shapes and stored objects are unchanged.

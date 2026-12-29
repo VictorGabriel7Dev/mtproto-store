@@ -22,7 +22,7 @@
 #  E-mail    : contato@victorgabriel.dev
 # ======================================================================
 
-# Cheap sanity check on every push and pull request: format, vet, tests, the
+# Cheap sanity check on every push to main and pull request: format, vet, tests, the
 # contract/branding/i18n guard and a vulnerability scan. The real build and
 # release live in build.yml (on a tag), keep this fast.
 
@@ -32,6 +32,9 @@ on:
   push:
     branches: [main]
   pull_request: {}
+  # Vulnerabilities are published after the code is pushed.
+  schedule:
+    - cron: '17 6 * * 1'
   workflow_dispatch: {}
 
 permissions:
@@ -60,6 +63,8 @@ jobs:
         run: go mod verify
       - name: contract + branding + i18n guard
         run: python3 scripts/check-sync.py
+      - name: wiki links
+        run: python3 scripts/build-wiki.py "$RUNNER_TEMP/wiki"
       - name: govulncheck
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest

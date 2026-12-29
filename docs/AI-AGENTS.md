@@ -32,7 +32,7 @@ mtproto-store is built to be driven by scripts and agents, not only humans. This
 
 ## The contract in one paragraph
 
-Every command prints exactly one JSON object to stdout and nothing else. The object always carries a boolean `ok`. On success `ok` is `true` and the command-specific fields are present. On failure `ok` is `false`, a stable `code` code and a human `message` are set, and the process exits non-zero. Parse stdout as JSON, branch on `ok`, and never scrape human text. The one exception is `download --stdout`: it writes the object's bytes to stdout, prints no JSON on success, and sends the error object to stderr.
+Every command prints exactly one JSON object to stdout and nothing else. The object always carries a boolean `ok`. On success `ok` is `true` and the command-specific fields are present. On failure `ok` is `false`, a stable error `code` and a human `message` are set, and the process exits non-zero. Parse stdout as JSON, branch on `ok`, and never scrape human text. The one exception is `download --stdout`: it writes the object's bytes to stdout, prints no JSON on success, and sends the error object to stderr.
 
 ## Driving it safely
 
@@ -42,6 +42,7 @@ Every command prints exactly one JSON object to stdout and nothing else. The obj
 - For large inputs the tool splits an object into parts plus a manifest, so a caller works with the single returned handle, not the individual parts.
 - Set `MTPROTO_STORE_AGE_PASSPHRASE` (or a recipient) to store ciphertext, and keep the key, without it the data cannot be recovered.
 - Expect FLOOD_WAIT backoff on Telegram throttling, give long operations a generous timeout (`MTPROTO_STORE_TIMEOUT_SEC`).
+- A finished `verify` returns `ok: true` even when the object is damaged. Check `verified` too.
 
 ## Contributing as an agent
 

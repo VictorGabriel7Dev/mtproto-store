@@ -34,7 +34,7 @@ Terima kasih telah membantu meningkatkan mtproto-store. Kontributor manusia maup
 
 - Buka sebuah issue (atau hubungi salah satu kontak di bawah) sebelum perubahan besar, agar arahnya disepakati lebih dulu.
 - Jaga cakupan tetap sempit: satu perbaikan atau fitur per pull request.
-- Ikuti konvensi proyek: Go yang idiomatis (`gofmt`, `go vet` bersih), kontrak JSON headless di [CONTRACT.md](../../CONTRACT.md), komentar kode yang singkat, dan banner rantai kontak lengkap pada setiap berkas sumber.
+- Ikuti konvensi proyek: Go yang idiomatis (`gofmt`, `go vet` bersih), kontrak JSON headless di [CONTRACT.md](../../CONTRACT.md), komentar kode yang singkat, dan banner proyek pada setiap berkas sumber (kecuali pengujian).
 - Build selalu rilis, tidak pernah debug.
 - Terjemahan harus mempertahankan diakritik (tanpa pelipatan ke ASCII), dan `CHANGELOG.md` tetap hanya dalam bahasa Inggris.
 

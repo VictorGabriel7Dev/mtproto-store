@@ -34,7 +34,7 @@ Bedankt voor het helpen verbeteren van mtproto-store. Menselijke en AI- of agent
 
 - Open een issue (of neem contact op via een van de contacten hieronder) vóór een grote wijziging, zodat de richting eerst wordt afgesproken.
 - Houd de reikwijdte smal: één oplossing of functie per pull request.
-- Volg de huisconventies: idiomatisch Go (`gofmt`, `go vet` schoon), het headless JSON-contract in [CONTRACT.md](../../CONTRACT.md), korte codecommentaren en de volledige contactketenbanner op elk bronbestand.
+- Volg de huisconventies: idiomatisch Go (`gofmt`, `go vet` schoon), het headless JSON-contract in [CONTRACT.md](../../CONTRACT.md), korte codecommentaren en de projectbanner op elk bronbestand (behalve tests).
 - Builds zijn altijd release, nooit debug.
 - Vertalingen moeten diakritische tekens behouden (geen ASCII-vouwing), en `CHANGELOG.md` blijft uitsluitend Engels.
 

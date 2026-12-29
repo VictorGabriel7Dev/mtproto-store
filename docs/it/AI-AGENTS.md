@@ -32,7 +32,7 @@ mtproto-store è costruito per essere pilotato da script e agenti, non solo da u
 
 ## Il contratto in un paragrafo
 
-Ogni comando stampa esattamente un oggetto JSON su stdout e nient'altro. L'oggetto porta sempre un booleano `ok`. In caso di successo `ok` è `true` e i campi specifici del comando sono presenti. In caso di fallimento `ok` è `false`, vengono impostati un codice `code` stabile e un `message` umano, e il processo esce con codice diverso da zero. Esegui il parse di stdout come JSON, ramifica in base a `ok`, e non fare mai scraping del testo umano. L'unica eccezione è `download --stdout`: scrive i byte dell'oggetto su stdout, non stampa JSON in caso di successo e invia l'oggetto di errore a stderr.
+Ogni comando stampa esattamente un oggetto JSON su stdout e nient'altro. L'oggetto porta sempre un booleano `ok`. In caso di successo `ok` è `true` e i campi specifici del comando sono presenti. In caso di fallimento `ok` è `false`, vengono impostati un codice di errore `code` stabile e un `message` umano, e il processo esce con codice diverso da zero. Esegui il parse di stdout come JSON, ramifica in base a `ok`, e non fare mai scraping del testo umano. L'unica eccezione è `download --stdout`: scrive i byte dell'oggetto su stdout, non stampa JSON in caso di successo e invia l'oggetto di errore a stderr.
 
 ## Pilotarlo in sicurezza
 
@@ -42,6 +42,7 @@ Ogni comando stampa esattamente un oggetto JSON su stdout e nient'altro. L'ogget
 - Per input grandi, lo strumento divide un oggetto in parti più un manifesto, quindi un chiamante lavora con l'unico handle restituito, non con le singole parti.
 - Imposta `MTPROTO_STORE_AGE_PASSPHRASE` (o un destinatario) per archiviare testo cifrato, e conserva la chiave, senza di essa i dati non possono essere recuperati.
 - Aspettati un backoff di FLOOD_WAIT durante il throttling di Telegram, concedi alle operazioni lunghe un timeout generoso (`MTPROTO_STORE_TIMEOUT_SEC`).
+- Un `verify` completato restituisce `ok: true` anche quando l'oggetto è danneggiato. Controlla anche `verified`.
 
 ## Contribuire come agente
 

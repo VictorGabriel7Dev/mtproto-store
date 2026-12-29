@@ -34,7 +34,7 @@
 
 - 在进行重大更改之前，请先开一个 issue（或联系下方的某个联系人），以便先就方向达成一致。
 - 保持范围狭窄：每个 pull request 只做一个修复或一个功能。
-- 遵循项目惯例：地道的 Go（`gofmt`、`go vet` 无报错）、[CONTRACT.md](../../CONTRACT.md) 中的无界面 JSON 契约、简短的代码注释，以及每个源文件上完整的联系人链横幅。
+- 遵循项目惯例：地道的 Go（`gofmt`、`go vet` 无报错）、[CONTRACT.md](../../CONTRACT.md) 中的无界面 JSON 契约、简短的代码注释，以及每个源文件上的项目横幅（测试文件除外）。
 - 构建始终为 release，绝不为 debug。
 - 翻译必须保留变音符号（不得折叠为 ASCII），并且 `CHANGELOG.md` 仅保留英文。
 

@@ -41,12 +41,12 @@ Sem Python, sem bot API, sem runtime externo. Um único binário Go estático qu
 ## O que faz
 
 - Faz login em uma **conta de usuário** do Telegram (número de telefone -> código de login -> senha 2FA opcional), emulando o cliente oficial Telegram Desktop, o que mantém as sessões estáveis e evita conflitos de logout com outros clientes.
-- Armazena arquivos arbitrários como **uploads em chunks** em um canal privado, contornando os limites de tamanho dos bots (até 2 GB por arquivo, ou 4 GB com o Telegram Premium).
-- Cria ou reutiliza seu próprio **canal de armazenamento** privado, marcado com um sufixo configurável para que só toque em seus próprios canais.
+- Armazena arquivos arbitrários como **uploads em chunks** em um canal privado, contornando os limites de tamanho dos bots. Cada documento armazenado comporta até 1999 MiB, e arquivos maiores são divididos automaticamente.
+- Cria ou reutiliza seu próprio **canal de armazenamento** privado, marcado com um sufixo configurável, e escolhe apenas canais criados pela sua conta (ou o que você fixar com `--channel-id`).
 - Divide arquivos **de qualquer tamanho** em vários documentos ligados por um manifesto, de modo que o teto por arquivo nunca limite um único objeto, e as partes são remontadas e verificadas quanto à integridade no download.
-- Verifica a integridade com um **sha256** armazenado, checado automaticamente no download, e um comando `verify` reconfere um objeto armazenado sem baixá-lo.
+- Verifica a integridade com um **sha256** armazenado, checado automaticamente no download, e um comando `verify` reconfere um objeto armazenado sem gravá-lo em disco.
 - **Criptografia do lado do cliente** opcional com [age](https://age-encryption.org) (opcional, desligada por padrão), mantendo os payloads privados em relação ao servidor.
-- Faz **streaming** de um objeto direto do stdin (`upload --stdin`) ou para o stdout (`download --stdout`), para que um produtor ou consumidor passe dados arbitrariamente grandes pelo `tar` sem gravá-los antes em disco.
+- Faz **streaming** de um objeto direto do stdin (`upload --stdin`) ou para o stdout (`download --stdout`), para que um produtor ou consumidor passe dados arbitrariamente grandes pelo `tar` sem gravar antes o objeto inteiro em disco (um upload mantém uma parte por vez no diretório de estado).
 - Lista os itens armazenados, resiste ao throttling de FLOOD_WAIT e imprime JSON legível por máquina no stdout (saída diferente de zero em caso de erro) para facilitar a automação.
 
 Construído sobre [`gotd/td`](https://github.com/gotd/td) (MTProto puro em Go).
@@ -56,6 +56,8 @@ Construído sobre [`gotd/td`](https://github.com/gotd/td) (MTProto puro em Go).
 Baixe um binário pré-compilado para a sua plataforma a partir do [release mais recente](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest), para Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) e Windows (amd64, arm64), e cada release também inclui `SHA256SUMS.txt`. Os binários Linux estáticos também rodam no Android. Ou compile a partir do código-fonte (abaixo).
 
 ## Compilação
+
+Requer Go 1.26 ou posterior.
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mtproto-store .
@@ -75,11 +77,11 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `-s -w -trimpath` | ~16 MB |
 | o acima, depois `upx --best --lzma` | ~5-6 MB |
 
-A stack MTProto (`gotd/td` mais um resolvedor de camuflagem TLS que imita o Telegram Desktop) é o grosso do tamanho. O CI publica binários de release **comprimidos com UPX** para cada alvo, e o UPX se auto-extrai na inicialização com overhead negligenciável. Se você preferir não distribuir binários empacotados, o build `-s -w` descomprimido é a alternativa.
+A stack MTProto (`gotd/td` mais um resolvedor de camuflagem TLS que imita o Telegram Desktop) é o grosso do tamanho. O CI comprime os binários de release para Linux com **UPX**, que se autoextrai na inicialização com overhead insignificante. Os binários para macOS e Windows são publicados sem compressão. Se você preferir não distribuir binários empacotados, o build `-s -w` descomprimido é a alternativa.
 
 ## Uso
 
-Todo comando imprime um único objeto JSON no stdout (`"ok": true | false`).
+Todo comando imprime um único objeto JSON no stdout (`"ok": true | false`), exceto `download --stdout`, que escreve o próprio objeto.
 
 | Comando | Propósito |
 |---|---|
@@ -92,13 +94,13 @@ Todo comando imprime um único objeto JSON no stdout (`"ok": true | false`).
 | `upload --stdin --name <name>` | Faz upload de um fluxo lido do stdin como um único objeto |
 | `download --ref <id> --out <path> [flags]` | Baixa um objeto armazenado (remontado e verificado quanto à integridade) |
 | `download --ref <id> --stdout` | Escreve um objeto armazenado no stdout (payload no stdout, erros no stderr) |
-| `verify --ref <id>` | Reconfere o sha256 de um objeto armazenado sem baixá-lo |
+| `verify --ref <id>` | Reconfere o sha256 de um objeto armazenado sem gravá-lo em disco (os dados ainda são transferidos) |
 | `delete --ref <id>[,<id>...]` | Apaga um ou mais itens armazenados (também as partes de um objeto dividido) |
 | `list-remote` (alias `list-backups`) | Lista os itens armazenados |
 | `meta --ref <id>` | Mostra os metadados armazenados de um item sem baixá-lo |
 | `usage` | Informa quantos objetos e bytes estão armazenados |
 | `version` (aliases `--version`, `-v`) | Imprime a versão e o commit do build |
-| `logout` | Descarta a sessão local |
+| `logout` | Encerra a sessão no Telegram e a apaga localmente |
 
 ## Configuração (ambiente)
 
@@ -116,9 +118,10 @@ Todo comando imprime um único objeto JSON no stdout (`"ok": true | false`).
 | `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (nenhum) | Lê a senha do age de um arquivo em vez do ambiente (mantém a senha fora de `/proc/<pid>/environ`) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (nenhum) | Chave(s) pública(s) X25519 do age para criptografar (assimétrica) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (nenhum) | Chave secreta X25519 do age, ou um caminho para ela, para descriptografar |
-| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Timeout por operação, em segundos |
+| `MTPROTO_STORE_REQUIRE_ENCRYPTION` | (nenhum) | Defina como `1` para recusar armazenar ou restaurar qualquer coisa sem criptografia |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Timeout de uma transferência ou listagem, em segundos |
 
-**Nota sobre criptografia:** os canais do Telegram não são criptografados ponta a ponta. Defina `MTPROTO_STORE_AGE_PASSPHRASE` (ou `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, ou um destinatário) para armazenar texto cifrado, de modo que o payload fique então privado em relação ao servidor, embora os metadados da legenda (nome, tamanhos) não fiquem. O age é um formato autenticado, portanto uma chave errada ou qualquer adulteração faz a descriptografia falhar em vez de gerar bytes inválidos, e nenhum hash separado do texto original é armazenado. Guarde a senha ou a chave com segurança: sem ela, os objetos criptografados não podem ser recuperados.
+**Nota sobre criptografia:** os canais do Telegram não são criptografados ponta a ponta. Defina `MTPROTO_STORE_AGE_PASSPHRASE` (ou `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, ou um destinatário) para armazenar texto cifrado, de modo que o payload fique então privado em relação ao servidor, embora os metadados da legenda (nome, tamanhos, rótulo, id da operação e hora do upload) não fiquem. O age é um formato autenticado, portanto uma chave errada ou qualquer adulteração faz a descriptografia falhar em vez de gerar bytes inválidos, e nenhum hash separado do texto original é armazenado. Guarde a senha ou a chave com segurança: sem ela, os objetos criptografados não podem ser recuperados.
 
 **Nota sobre os Termos de Serviço:** os padrões embutidos emulam o cliente oficial Telegram Desktop. Para suas próprias implantações, obtenha e defina seu próprio `api_id` / `api_hash` em <https://my.telegram.org> e revise os Termos de Serviço do Telegram. Você é responsável pelo modo como usa sua conta.
 
@@ -129,11 +132,12 @@ O diretório de estado guarda tudo o que a ferramenta mantém entre execuções,
 | Caminho | Conteúdo |
 |---|---|
 | `creds/telegram.session` | a **sessão** autenticada |
-| `dests/telegram.json` | a referência resolvida do canal de armazenamento |
+| `dests/telegram.json` | a referência do canal de armazenamento, mais o id, o nome e o número de telefone da conta |
 | `staging/tg_auth.json` | estado de login de curta duração (entre `send-code` e `sign-in`) |
+| `staging/*.mtps` | arquivos temporários de upload, removidos quando o upload termina |
 | `logs/progress-*.json` | progresso por operação |
 
-A **sessão é uma credencial sensível**: qualquer um que consiga lê-la controla a conta, sem prompt de senha ou 2FA. A ferramenta cria o diretório como `0700` e grava a sessão como `0600`, mas a proteção real é *onde* você aponta `MTPROTO_STORE_STATE`. Mantenha-a em armazenamento privado. No Android especificamente, prefira o armazenamento **Credential-Encrypted** (por exemplo, sob `/data/misc_ce/<user>`), que só é desbloqueado depois que o usuário se autentica, ao armazenamento **Device-Encrypted** (por exemplo, `/data/adb`, legível antes do primeiro desbloqueio).
+A **sessão é uma credencial sensível**: qualquer um que consiga lê-la controla a conta, sem prompt de senha ou 2FA. A ferramenta cria o diretório como `0700` (um que já exista mantém suas permissões) e grava a sessão como `0600`, mas a proteção real é *onde* você aponta `MTPROTO_STORE_STATE`. Mantenha-a em armazenamento privado. No Android especificamente, prefira o armazenamento **Credential-Encrypted** (por exemplo, sob `/data/misc_ce/<user>`), que só é desbloqueado depois que o usuário se autentica, ao armazenamento **Device-Encrypted** (por exemplo, `/data/adb`, legível antes do primeiro desbloqueio).
 
 ## Créditos
 
@@ -141,11 +145,11 @@ O núcleo desta ferramenta foi originalmente escrito por **Ash ([@ash-iir](https
 
 ## Agentes de IA
 
-Este projeto acolhe contribuidores de IA e agentes. A ferramenta é headless e automatizável: todo comando imprime um único objeto JSON no stdout (`"ok": true | false`), especificado em [CONTRACT.md](CONTRACT.md) e explicado para automação em [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Mudanças feitas por agentes são submetidas ao mesmo padrão de revisão das feitas por humanos, veja [CONTRIBUTING.md](CONTRIBUTING.md).
+Este projeto acolhe contribuidores de IA e agentes. A ferramenta é headless e automatizável: todo comando responde em JSON (`"ok": true | false`), especificado em [CONTRACT.md](CONTRACT.md) e explicado para automação em [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Mudanças feitas por agentes são submetidas ao mesmo padrão de revisão das feitas por humanos, veja [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentação
 
-A documentação completa fica na [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), uma página por idioma. O contrato de comandos legível por máquina está em [CONTRACT.md](CONTRACT.md), o histórico de versões em [CHANGELOG.md](CHANGELOG.md), e a orientação de reporte em [SECURITY.md](SECURITY.md). Cada página da wiki também é traduzida para todos os idiomas suportados, escolha o seu no seletor no topo.
+A documentação completa fica na [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), uma página por idioma. O contrato de comandos legível por máquina está em [CONTRACT.md](CONTRACT.md), o histórico de versões em [CHANGELOG.md](CHANGELOG.md), e a orientação de reporte em [SECURITY.md](SECURITY.md). Todas as páginas da wiki, exceto o contrato de comandos, são traduzidas, escolha seu idioma no topo da página.
 
 ## Veja também
 

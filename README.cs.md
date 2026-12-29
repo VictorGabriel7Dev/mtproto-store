@@ -41,12 +41,12 @@
 ## Co to dělá
 
 - Přihlásí se k **uživatelskému účtu** Telegramu (telefonní číslo -> přihlašovací kód -> volitelné heslo 2FA), přičemž emuluje oficiálního klienta Telegram Desktop, což udržuje relace stabilní a zabraňuje konfliktům odhlášení s jinými klienty.
-- Ukládá libovolné soubory jako **nahrávání rozdělená na části** v soukromém kanálu a obchází tak limity velikosti pro boty (až 2 GB na soubor nebo 4 GB s Telegram Premium).
-- Vytváří nebo znovu používá vlastní soukromý **kanál úložiště**, označený konfigurovatelnou příponou, takže pracuje vždy jen s vlastními kanály.
+- Ukládá libovolné soubory jako **nahrávání rozdělená na části** v soukromém kanálu a obchází tak limity velikosti pro boty. Každý uložený dokument pojme až 1999 MiB a větší soubory se rozdělí automaticky.
+- Vytváří nebo znovu používá vlastní soukromý **kanál úložiště**, označený konfigurovatelnou příponou, a vybírá jen kanály, které vytvořil váš účet (nebo ten, který určíte pomocí `--channel-id`).
 - Rozděluje soubory **libovolné velikosti** na více dokumentů propojených manifestem, takže strop na jeden soubor nikdy neomezuje jediný objekt, a části se při stahování znovu složí a ověří na integritu.
-- Ověřuje integritu pomocí uloženého **sha256**, kontrolovaného automaticky při stahování, a příkaz `verify` znovu ověří uložený objekt bez jeho stažení.
+- Ověřuje integritu pomocí uloženého **sha256**, kontrolovaného automaticky při stahování, a příkaz `verify` znovu ověří uložený objekt bez zápisu na disk.
 - Volitelné **šifrování na straně klienta** pomocí [age](https://age-encryption.org) (dobrovolné, ve výchozím stavu vypnuté), což zachovává obsah soukromý před serverem.
-- **Streamuje** objekt přímo ze stdin (`upload --stdin`) nebo na stdout (`download --stdout`), takže producent či konzument může přes `tar` posílat libovolně velká data, aniž by je nejprve ukládal na disk.
+- **Streamuje** objekt přímo ze stdin (`upload --stdin`) nebo na stdout (`download --stdout`), takže producent či konzument může přes `tar` posílat libovolně velká data, aniž by nejprve ukládal celý objekt na disk (při nahrávání je v adresáři stavu vždy jen jedna část).
 - Vypisuje uložené položky, odolává omezování FLOOD_WAIT a tiskne strojově čitelný JSON na stdout (nenulový návratový kód při chybě) pro snadné skriptování.
 
 Postaveno na [`gotd/td`](https://github.com/gotd/td) (čistý Go MTProto).
@@ -56,6 +56,8 @@ Postaveno na [`gotd/td`](https://github.com/gotd/td) (čistý Go MTProto).
 Stáhněte si předpřipravený binární soubor pro svou platformu z [posledního vydání](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) pro Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) a Windows (amd64, arm64), přičemž každé vydání dodává i `SHA256SUMS.txt`. Statické binární soubory pro Linux běží i na Androidu. Nebo sestavte ze zdrojového kódu (níže).
 
 ## Sestavení
+
+Vyžaduje Go 1.26 nebo novější.
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mtproto-store .
@@ -75,11 +77,11 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `-s -w -trimpath` | ~16 MB |
 | výše uvedené, poté `upx --best --lzma` | ~5-6 MB |
 
-Zásobník MTProto (`gotd/td` plus resolver s TLS kamufláží napodobující Telegram Desktop) tvoří většinu velikosti. CI publikuje **UPX komprimované** binární soubory vydání pro každý cíl, a UPX se při startu sám rozbalí se zanedbatelnou režií. Pokud raději nechcete dodávat zabalené binární soubory, záložní možností je nekomprimované sestavení `-s -w`.
+Zásobník MTProto (`gotd/td` plus resolver s TLS kamufláží napodobující Telegram Desktop) tvoří většinu velikosti. CI komprimuje binární soubory vydání pro Linux pomocí **UPX**, který se při startu sám rozbalí se zanedbatelnou režií. Binární soubory pro macOS a Windows se publikují nekomprimované. Pokud raději nechcete dodávat zabalené binární soubory, záložní možností je nekomprimované sestavení `-s -w`.
 
 ## Použití
 
-Každý příkaz vytiskne jediný objekt JSON na stdout (`"ok": true | false`).
+Každý příkaz vytiskne jediný objekt JSON na stdout (`"ok": true | false`), kromě `download --stdout`, který zapisuje samotný objekt.
 
 | Příkaz | Účel |
 |---|---|
@@ -92,13 +94,13 @@ Každý příkaz vytiskne jediný objekt JSON na stdout (`"ok": true | false`).
 | `upload --stdin --name <name>` | Nahraje proud načtený ze stdin jako jediný objekt |
 | `download --ref <id> --out <path> [flags]` | Stáhnout uložený objekt (znovu složený a s ověřenou integritou) |
 | `download --ref <id> --stdout` | Zapíše uložený objekt na stdout (data na stdout, chyby na stderr) |
-| `verify --ref <id>` | Znovu ověřit sha256 uloženého objektu bez jeho stažení |
+| `verify --ref <id>` | Znovu ověřit sha256 uloženého objektu bez zápisu na disk (data se přesto přenášejí) |
 | `delete --ref <id>[,<id>...]` | Smazat jednu nebo více uložených položek (i části rozděleného objektu) |
 | `list-remote` (alias `list-backups`) | Vypsat uložené položky |
 | `meta --ref <id>` | Zobrazit uložená metadata jedné položky bez stažení |
 | `usage` | Nahlásit, kolik objektů a bajtů je uloženo |
 | `version` (aliases `--version`, `-v`) | Vypíše verzi a commit sestavení |
-| `logout` | Zrušit místní relaci |
+| `logout` | Ukončit relaci v Telegramu a smazat ji místně |
 
 ## Konfigurace (prostředí)
 
@@ -116,9 +118,10 @@ Každý příkaz vytiskne jediný objekt JSON na stdout (`"ok": true | false`).
 | `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (žádné) | Načte heslo age ze souboru místo z prostředí (nedostane se tak do `/proc/<pid>/environ`) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (žádné) | Veřejný klíč(e) age X25519, pro který se šifruje (asymetricky) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (žádné) | Tajný klíč age X25519 nebo cesta k němu pro dešifrování |
-| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Časový limit na operaci, v sekundách |
+| `MTPROTO_STORE_REQUIRE_ENCRYPTION` | (žádné) | Nastavte na `1`, chcete-li odmítnout uložení nebo obnovení čehokoli nešifrovaného |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Časový limit přenosu nebo výpisu, v sekundách |
 
-**Poznámka k šifrování:** kanály Telegramu nejsou šifrovány end-to-end. Nastavte `MTPROTO_STORE_AGE_PASSPHRASE` (nebo `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, nebo příjemce), abyste ukládali šifrovaný text, obsah je pak soukromý před serverem, i když metadata popisku (název, velikosti) nikoli. age je autentizovaný formát, takže při nesprávném klíči nebo jakékoli manipulaci dešifrování selže, místo aby vrátilo chybná data, a žádný samostatný otisk otevřeného textu se neukládá. Heslo nebo klíč uchovávejte v bezpečí: bez něj nelze zašifrované objekty obnovit.
+**Poznámka k šifrování:** kanály Telegramu nejsou šifrovány end-to-end. Nastavte `MTPROTO_STORE_AGE_PASSPHRASE` (nebo `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, nebo příjemce), abyste ukládali šifrovaný text, obsah je pak soukromý před serverem, i když metadata popisku (název, velikosti, štítek, identifikátor operace a čas nahrání) nikoli. age je autentizovaný formát, takže při nesprávném klíči nebo jakékoli manipulaci dešifrování selže, místo aby vrátilo chybná data, a žádný samostatný otisk otevřeného textu se neukládá. Heslo nebo klíč uchovávejte v bezpečí: bez něj nelze zašifrované objekty obnovit.
 
 **Poznámka k podmínkám služby:** vestavěné výchozí hodnoty emulují oficiálního klienta Telegram Desktop. Pro vlastní nasazení získejte a nastavte vlastní `api_id` / `api_hash` na <https://my.telegram.org> a prostudujte si podmínky služby Telegramu. Nesete odpovědnost za to, jak svůj účet používáte.
 
@@ -129,11 +132,12 @@ Adresář stavu obsahuje vše, co si nástroj uchovává mezi spuštěními, v `
 | Cesta | Obsah |
 |---|---|
 | `creds/telegram.session` | ověřená **relace** |
-| `dests/telegram.json` | vyřešený odkaz na kanál úložiště |
+| `dests/telegram.json` | odkaz na kanál úložiště a také identifikátor, jméno a telefonní číslo účtu |
 | `staging/tg_auth.json` | krátkodobý stav přihlášení (mezi `send-code` a `sign-in`) |
+| `staging/*.mtps` | dočasné soubory nahrávání, po jeho skončení se odstraní |
 | `logs/progress-*.json` | průběh pro každou operaci |
 
-**Relace je citlivý přihlašovací údaj**: kdokoli, kdo ji dokáže přečíst, ovládá účet, bez výzvy k zadání hesla nebo 2FA. Nástroj vytvoří adresář s právy `0700` a zapíše relaci s právy `0600`, ale skutečnou ochranou je to, *kam* nasměrujete `MTPROTO_STORE_STATE`. Uchovávejte ji v soukromém úložišti. Konkrétně na Androidu preferujte úložiště **Credential-Encrypted** (např. pod `/data/misc_ce/<user>`), které se odemkne až po ověření uživatele, před úložištěm **Device-Encrypted** (např. `/data/adb`, čitelným před prvním odemčením).
+**Relace je citlivý přihlašovací údaj**: kdokoli, kdo ji dokáže přečíst, ovládá účet, bez výzvy k zadání hesla nebo 2FA. Nástroj vytvoří adresář s právy `0700` (již existující si ponechá svá práva) a zapíše relaci s právy `0600`, ale skutečnou ochranou je to, *kam* nasměrujete `MTPROTO_STORE_STATE`. Uchovávejte ji v soukromém úložišti. Konkrétně na Androidu preferujte úložiště **Credential-Encrypted** (např. pod `/data/misc_ce/<user>`), které se odemkne až po ověření uživatele, před úložištěm **Device-Encrypted** (např. `/data/adb`, čitelným před prvním odemčením).
 
 ## Poděkování
 
@@ -141,11 +145,11 @@ Jádro tohoto nástroje původně napsal **Ash ([@ash-iir](https://github.com/as
 
 ## AI agenti
 
-Tento projekt vítá přispěvatele z řad AI a agentů. Nástroj je bezhlavý a skriptovatelný: každý příkaz vypíše jediný objekt JSON na stdout (`"ok": true | false`), specifikovaný v [CONTRACT.md](CONTRACT.md) a vysvětlený pro automatizaci v [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Změny vytvořené agentem podléhají stejné laťce kontroly jako lidské, viz [CONTRIBUTING.md](CONTRIBUTING.md).
+Tento projekt vítá přispěvatele z řad AI a agentů. Nástroj je bezhlavý a skriptovatelný: každý příkaz odpovídá ve formátu JSON (`"ok": true | false`), což je specifikováno v [CONTRACT.md](CONTRACT.md) a vysvětleno pro automatizaci v [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Změny vytvořené agentem podléhají stejné laťce kontroly jako lidské, viz [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Dokumentace
 
-Úplná dokumentace se nachází ve [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), jedna stránka na jazyk. Strojově čitelný kontrakt příkazů je v [CONTRACT.md](CONTRACT.md), historie verzí v [CHANGELOG.md](CHANGELOG.md) a pokyny k hlášení v [SECURITY.md](SECURITY.md). Každá stránka wiki je také přeložena do všech podporovaných jazyků, vyberte si tu svou v přepínači nahoře.
+Úplná dokumentace se nachází ve [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), jedna stránka na jazyk. Strojově čitelný kontrakt příkazů je v [CONTRACT.md](CONTRACT.md), historie verzí v [CHANGELOG.md](CHANGELOG.md) a pokyny k hlášení v [SECURITY.md](SECURITY.md). Každá stránka wiki kromě kontraktu příkazů je přeložena, vyberte si svůj jazyk nahoře na stránce.
 
 ## Viz také
 

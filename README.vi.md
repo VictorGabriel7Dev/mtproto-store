@@ -41,12 +41,12 @@ Không Python, không bot API, không môi trường chạy bên ngoài. Một t
 ## Chức năng
 
 - Đăng nhập vào **tài khoản người dùng** Telegram (số điện thoại -> mã đăng nhập -> mật khẩu 2FA tùy chọn), mô phỏng ứng dụng khách Telegram Desktop chính thức, giúp giữ phiên ổn định và tránh xung đột đăng xuất với các ứng dụng khách khác.
-- Lưu trữ các tệp tùy ý dưới dạng **tải lên theo khối** trong một kênh riêng tư, vượt qua giới hạn kích thước của bot (tối đa 2 GB mỗi tệp, hoặc 4 GB với Telegram Premium).
-- Tạo hoặc tái sử dụng **kênh lưu trữ** riêng của chính nó, được gắn thẻ bằng một hậu tố có thể cấu hình để chỉ chạm vào các kênh của riêng nó.
+- Lưu trữ các tệp tùy ý dưới dạng **tải lên theo khối** trong một kênh riêng tư, vượt qua giới hạn kích thước của bot. Mỗi tài liệu được lưu chứa tối đa 1999 MiB, và các tệp lớn hơn được tự động chia nhỏ.
+- Tạo hoặc tái sử dụng **kênh lưu trữ** riêng của chính nó, được gắn thẻ bằng một hậu tố có thể cấu hình, và chỉ chọn các kênh do tài khoản của bạn tạo (hoặc kênh bạn chỉ định bằng `--channel-id`).
 - Chia nhỏ các tệp **có kích thước bất kỳ** thành nhiều tài liệu được liên kết bằng một manifest, nên giới hạn trên mỗi tệp không bao giờ hạn chế một đối tượng đơn lẻ, và các phần được ghép lại và kiểm tra tính toàn vẹn khi tải xuống.
-- Xác minh tính toàn vẹn bằng một **sha256** đã lưu, được kiểm tra tự động khi tải xuống, và lệnh `verify` kiểm tra lại một đối tượng đã lưu mà không tải xuống.
+- Xác minh tính toàn vẹn bằng một **sha256** đã lưu, được kiểm tra tự động khi tải xuống, và lệnh `verify` kiểm tra lại một đối tượng đã lưu mà không ghi ra đĩa.
 - **Mã hóa phía máy khách** tùy chọn bằng [age](https://age-encryption.org) (chọn tham gia, mặc định tắt), giữ cho phần tải trọng riêng tư khỏi máy chủ.
-- **Truyền luồng** một đối tượng trực tiếp từ stdin (`upload --stdin`) hoặc ra stdout (`download --stdout`), nhờ đó bên tạo hoặc bên nhận dữ liệu có thể chuyển dữ liệu lớn tùy ý qua `tar` mà không cần lưu tạm ra đĩa.
+- **Truyền luồng** một đối tượng trực tiếp từ stdin (`upload --stdin`) hoặc ra stdout (`download --stdout`), nhờ đó bên tạo hoặc bên nhận dữ liệu có thể chuyển dữ liệu lớn tùy ý qua `tar` mà không cần lưu tạm toàn bộ đối tượng ra đĩa (khi tải lên, mỗi lần chỉ có một phần được giữ trong thư mục trạng thái).
 - Liệt kê các mục đã lưu, chống lại việc điều tiết FLOOD_WAIT, và in JSON máy đọc được ra stdout (mã thoát khác không khi có lỗi) để dễ dàng viết kịch bản.
 
 Được xây dựng trên [`gotd/td`](https://github.com/gotd/td) (MTProto thuần Go).
@@ -56,6 +56,8 @@ Không Python, không bot API, không môi trường chạy bên ngoài. Một t
 Tải xuống một tệp nhị phân dựng sẵn cho nền tảng của bạn từ [bản phát hành mới nhất](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest) cho Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) và Windows (amd64, arm64), mỗi bản phát hành cũng kèm theo `SHA256SUMS.txt`. Các tệp nhị phân Linux tĩnh cũng chạy trên Android. Hoặc biên dịch từ mã nguồn (bên dưới).
 
 ## Biên dịch
+
+Cần Go 1.26 trở lên.
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mtproto-store .
@@ -75,11 +77,11 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `-s -w -trimpath` | ~16 MB |
 | như trên, rồi `upx --best --lzma` | ~5-6 MB |
 
-Ngăn xếp MTProto (`gotd/td` cộng với một bộ phân giải ngụy trang TLS mô phỏng Telegram Desktop) chiếm phần lớn kích thước. CI phát hành các tệp nhị phân bản phát hành **được nén UPX** cho mọi nền tảng đích, và UPX tự giải nén khi khởi động với chi phí không đáng kể. Nếu bạn không muốn phân phối các tệp nhị phân đã đóng gói, bản dựng `-s -w` không nén là phương án dự phòng.
+Ngăn xếp MTProto (`gotd/td` cộng với một bộ phân giải ngụy trang TLS mô phỏng Telegram Desktop) chiếm phần lớn kích thước. CI nén các tệp nhị phân phát hành cho Linux bằng **UPX**, vốn tự giải nén khi khởi động với chi phí không đáng kể. Các tệp nhị phân cho macOS và Windows được phát hành ở dạng không nén. Nếu bạn không muốn phân phối các tệp nhị phân đã đóng gói, bản dựng `-s -w` không nén là phương án dự phòng.
 
 ## Sử dụng
 
-Mỗi lệnh in ra một đối tượng JSON duy nhất ra stdout (`"ok": true | false`).
+Mỗi lệnh in một đối tượng JSON duy nhất ra stdout (`"ok": true | false`), trừ `download --stdout`, lệnh này ghi ra chính đối tượng đó.
 
 | Lệnh | Mục đích |
 |---|---|
@@ -92,13 +94,13 @@ Mỗi lệnh in ra một đối tượng JSON duy nhất ra stdout (`"ok": true 
 | `upload --stdin --name <name>` | Tải lên một luồng đọc từ stdin dưới dạng một đối tượng duy nhất |
 | `download --ref <id> --out <path> [flags]` | Tải xuống một đối tượng đã lưu (được ghép lại và xác minh tính toàn vẹn) |
 | `download --ref <id> --stdout` | Ghi một đối tượng đã lưu ra stdout (dữ liệu ra stdout, lỗi ra stderr) |
-| `verify --ref <id>` | Kiểm tra lại sha256 của một đối tượng đã lưu mà không tải xuống |
+| `verify --ref <id>` | Kiểm tra lại sha256 của một đối tượng đã lưu mà không ghi ra đĩa (dữ liệu vẫn được truyền) |
 | `delete --ref <id>[,<id>...]` | Xóa một hoặc nhiều mục đã lưu (bao gồm cả các phần của một đối tượng bị chia nhỏ) |
 | `list-remote` (alias `list-backups`) | Liệt kê các mục đã lưu |
 | `meta --ref <id>` | Hiển thị siêu dữ liệu đã lưu của một mục mà không tải xuống |
 | `usage` | Báo cáo có bao nhiêu đối tượng và byte đang được lưu trữ |
 | `version` (aliases `--version`, `-v`) | In phiên bản và commit của bản dựng |
-| `logout` | Hủy phiên cục bộ |
+| `logout` | Kết thúc phiên trên Telegram và xóa phiên cục bộ |
 
 ## Cấu hình (môi trường)
 
@@ -116,9 +118,10 @@ Mỗi lệnh in ra một đối tượng JSON duy nhất ra stdout (`"ok": true 
 | `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (không có) | Đọc cụm mật khẩu age từ một tệp thay vì môi trường (giữ nó nằm ngoài `/proc/<pid>/environ`) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (không có) | (Các) khóa công khai age X25519 để mã hóa tới (bất đối xứng) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (không có) | Khóa bí mật age X25519, hoặc đường dẫn tới nó, để giải mã |
-| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Thời gian chờ mỗi thao tác, tính bằng giây |
+| `MTPROTO_STORE_REQUIRE_ENCRYPTION` | (không có) | Đặt thành `1` để từ chối lưu trữ hoặc khôi phục bất cứ thứ gì không được mã hóa |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Thời gian chờ của một lần truyền hoặc liệt kê, tính bằng giây |
 
-**Lưu ý về mã hóa:** Các kênh Telegram không được mã hóa đầu cuối. Hãy đặt `MTPROTO_STORE_AGE_PASSPHRASE` (hoặc `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, hoặc một người nhận) để lưu trữ bản mã, khi đó phần tải trọng riêng tư khỏi máy chủ, mặc dù siêu dữ liệu chú thích (tên, kích thước) thì không. age là định dạng có xác thực, nên khóa sai hoặc bất kỳ sự can thiệp nào sẽ khiến việc giải mã thất bại thay vì trả về dữ liệu hỏng, và không có mã băm riêng nào của bản rõ được lưu trữ. Hãy giữ cụm mật khẩu hoặc khóa an toàn: nếu không có nó, các đối tượng đã mã hóa không thể khôi phục được.
+**Lưu ý về mã hóa:** Các kênh Telegram không được mã hóa đầu cuối. Hãy đặt `MTPROTO_STORE_AGE_PASSPHRASE` (hoặc `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, hoặc một người nhận) để lưu trữ bản mã, khi đó phần tải trọng riêng tư khỏi máy chủ, mặc dù siêu dữ liệu chú thích (tên, kích thước, nhãn, mã thao tác và thời điểm tải lên) thì không. age là định dạng có xác thực, nên khóa sai hoặc bất kỳ sự can thiệp nào sẽ khiến việc giải mã thất bại thay vì trả về dữ liệu hỏng, và không có mã băm riêng nào của bản rõ được lưu trữ. Hãy giữ cụm mật khẩu hoặc khóa an toàn: nếu không có nó, các đối tượng đã mã hóa không thể khôi phục được.
 
 **Lưu ý về Điều khoản Dịch vụ:** các giá trị mặc định tích hợp mô phỏng ứng dụng khách Telegram Desktop chính thức. Đối với các triển khai của riêng bạn, hãy lấy và đặt `api_id` / `api_hash` của riêng bạn tại <https://my.telegram.org> và xem lại Điều khoản Dịch vụ của Telegram. Bạn chịu trách nhiệm về cách bạn sử dụng tài khoản của mình.
 
@@ -129,11 +132,12 @@ Thư mục trạng thái lưu giữ mọi thứ mà công cụ giữ lại giữ
 | Đường dẫn | Nội dung |
 |---|---|
 | `creds/telegram.session` | **phiên** đã được xác thực |
-| `dests/telegram.json` | tham chiếu kênh lưu trữ đã được phân giải |
+| `dests/telegram.json` | tham chiếu kênh lưu trữ, cùng với ID, tên và số điện thoại của tài khoản |
 | `staging/tg_auth.json` | trạng thái đăng nhập ngắn hạn (giữa `send-code` và `sign-in`) |
+| `staging/*.mtps` | các tệp tải lên tạm thời, bị xóa khi quá trình tải lên kết thúc |
 | `logs/progress-*.json` | tiến trình theo từng thao tác |
 
-**Phiên là một thông tin xác thực nhạy cảm**: bất kỳ ai có thể đọc được nó đều kiểm soát tài khoản, mà không cần mật khẩu hay lời nhắc 2FA. Công cụ tạo thư mục `0700` và ghi phiên `0600`, nhưng sự bảo vệ thực sự nằm ở *nơi* bạn trỏ `MTPROTO_STORE_STATE` tới. Hãy giữ nó trên bộ lưu trữ riêng tư. Cụ thể trên Android, hãy ưu tiên bộ lưu trữ **Credential-Encrypted** (ví dụ dưới `/data/misc_ce/<user>`), vốn chỉ được mở khóa sau khi người dùng xác thực, hơn là bộ lưu trữ **Device-Encrypted** (ví dụ `/data/adb`, có thể đọc được trước lần mở khóa đầu tiên).
+**Phiên là một thông tin xác thực nhạy cảm**: bất kỳ ai có thể đọc được nó đều kiểm soát tài khoản, mà không cần mật khẩu hay lời nhắc 2FA. Công cụ tạo thư mục `0700` (thư mục đã tồn tại giữ nguyên quyền của nó) và ghi phiên `0600`, nhưng sự bảo vệ thực sự nằm ở *nơi* bạn trỏ `MTPROTO_STORE_STATE` tới. Hãy giữ nó trên bộ lưu trữ riêng tư. Cụ thể trên Android, hãy ưu tiên bộ lưu trữ **Credential-Encrypted** (ví dụ dưới `/data/misc_ce/<user>`), vốn chỉ được mở khóa sau khi người dùng xác thực, hơn là bộ lưu trữ **Device-Encrypted** (ví dụ `/data/adb`, có thể đọc được trước lần mở khóa đầu tiên).
 
 ## Ghi công
 
@@ -141,11 +145,11 @@ Phần lõi của công cụ này ban đầu được viết bởi **Ash ([@ash-
 
 ## Tác nhân AI
 
-Dự án này hoan nghênh những người đóng góp là AI và tác nhân. Công cụ này chạy không giao diện và có thể viết kịch bản: mỗi lệnh in ra một đối tượng JSON duy nhất trên stdout (`"ok": true | false`), được đặc tả trong [CONTRACT.md](CONTRACT.md) và giải thích cho việc tự động hóa trong [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Các thay đổi do tác nhân tạo ra phải đạt cùng tiêu chuẩn rà soát như của con người, xem [CONTRIBUTING.md](CONTRIBUTING.md).
+Dự án này hoan nghênh những người đóng góp là AI và tác nhân. Công cụ này chạy không giao diện và có thể viết kịch bản: mỗi lệnh trả lời bằng JSON (`"ok": true | false`), được đặc tả trong [CONTRACT.md](CONTRACT.md) và giải thích cho việc tự động hóa trong [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Các thay đổi do tác nhân tạo ra phải đạt cùng tiêu chuẩn rà soát như của con người, xem [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Tài liệu
 
-Tài liệu đầy đủ nằm trong [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), mỗi ngôn ngữ một trang. Hợp đồng lệnh máy đọc được nằm trong [CONTRACT.md](CONTRACT.md), lịch sử phiên bản trong [CHANGELOG.md](CHANGELOG.md), và hướng dẫn báo cáo trong [SECURITY.md](SECURITY.md). Mỗi trang wiki cũng được dịch sang tất cả các ngôn ngữ được hỗ trợ, hãy chọn ngôn ngữ của bạn từ bộ chuyển đổi ở trên cùng.
+Tài liệu đầy đủ nằm trong [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), mỗi ngôn ngữ một trang. Hợp đồng lệnh máy đọc được nằm trong [CONTRACT.md](CONTRACT.md), lịch sử phiên bản trong [CHANGELOG.md](CHANGELOG.md), và hướng dẫn báo cáo trong [SECURITY.md](SECURITY.md). Mọi trang wiki trừ hợp đồng lệnh đều được dịch, hãy chọn ngôn ngữ của bạn ở đầu trang.
 
 ## Xem thêm
 

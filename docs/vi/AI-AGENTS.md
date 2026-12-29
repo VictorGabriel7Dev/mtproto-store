@@ -32,7 +32,7 @@ mtproto-store được xây dựng để được điều khiển bởi kịch b
 
 ## Hợp đồng trong một đoạn
 
-Mỗi lệnh in ra chính xác một đối tượng JSON ra stdout và không gì khác. Đối tượng luôn mang một giá trị boolean `ok`. Khi thành công, `ok` là `true` và các trường riêng của lệnh hiện diện. Khi thất bại, `ok` là `false`, một mã `code` ổn định và một `message` cho con người được đặt, và tiến trình thoát với mã khác không. Hãy phân tích stdout dưới dạng JSON, rẽ nhánh theo `ok`, và không bao giờ bóc tách văn bản dành cho con người. Ngoại lệ duy nhất là `download --stdout`: lệnh này ghi các byte của đối tượng ra stdout, không in JSON khi thành công và gửi đối tượng lỗi ra stderr.
+Mỗi lệnh in chính xác một đối tượng JSON ra stdout và không gì khác. Đối tượng luôn mang một giá trị boolean `ok`. Khi thành công, `ok` là `true` và các trường riêng của lệnh hiện diện. Khi thất bại, `ok` là `false`, một mã lỗi `code` ổn định và một `message` cho con người được đặt, và tiến trình thoát với mã khác không. Hãy phân tích stdout dưới dạng JSON, rẽ nhánh theo `ok`, và không bao giờ bóc tách văn bản dành cho con người. Ngoại lệ duy nhất là `download --stdout`: lệnh này ghi các byte của đối tượng ra stdout, không in JSON khi thành công và gửi đối tượng lỗi ra stderr.
 
 ## Điều khiển nó một cách an toàn
 
@@ -42,6 +42,7 @@ Mỗi lệnh in ra chính xác một đối tượng JSON ra stdout và không g
 - Với đầu vào lớn, công cụ chia một đối tượng thành các phần cộng với một manifest, nên bên gọi làm việc với một định danh duy nhất được trả về, không phải từng phần riêng lẻ.
 - Đặt `MTPROTO_STORE_AGE_PASSPHRASE` (hoặc một người nhận) để lưu trữ bản mã, và giữ khóa, nếu không có nó dữ liệu không thể khôi phục được.
 - Hãy lường trước việc lùi thời gian FLOOD_WAIT khi Telegram điều tiết, hãy cho các thao tác dài một thời gian chờ rộng rãi (`MTPROTO_STORE_TIMEOUT_SEC`).
+- Một lệnh `verify` đã hoàn tất trả về `ok: true` ngay cả khi đối tượng bị hỏng. Hãy kiểm tra cả `verified`.
 
 ## Đóng góp với tư cách một tác nhân
 

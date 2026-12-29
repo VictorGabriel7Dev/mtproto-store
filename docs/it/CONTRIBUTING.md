@@ -34,7 +34,7 @@ Grazie per aiutare a migliorare mtproto-store. I contributori umani e quelli IA 
 
 - Apri una issue (o contatta tramite uno dei contatti qui sotto) prima di una modifica importante, così la direzione viene concordata prima.
 - Mantieni l'ambito ristretto: una correzione o funzionalità per pull request.
-- Rispetta le convenzioni del progetto: Go idiomatico (`gofmt`, `go vet` pulito), il contratto JSON headless in [CONTRACT.md](../../CONTRACT.md), commenti di codice brevi, e il banner completo della catena di contatti su ogni file sorgente.
+- Rispetta le convenzioni del progetto: Go idiomatico (`gofmt`, `go vet` pulito), il contratto JSON headless in [CONTRACT.md](../../CONTRACT.md), commenti di codice brevi, e il banner del progetto su ogni file sorgente (esclusi i test).
 - Le build sono sempre release, mai debug.
 - Le traduzioni devono preservare i segni diacritici (nessuna conversione in ASCII), e il `CHANGELOG.md` resta solo in inglese.
 

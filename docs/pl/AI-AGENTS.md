@@ -32,7 +32,7 @@ mtproto-store został stworzony po to, aby był sterowany przez skrypty i agent�
 
 ## Kontrakt w jednym akapicie
 
-Każde polecenie wypisuje dokładnie jeden obiekt JSON na stdout i nic więcej. Obiekt zawsze niesie wartość logiczną `ok`. Przy powodzeniu `ok` ma wartość `true` i obecne są pola specyficzne dla polecenia. Przy niepowodzeniu `ok` ma wartość `false`, ustawiane są stabilny kod `code` oraz przeznaczony dla człowieka `message`, a proces kończy się niezerowym kodem. Parsuj stdout jako JSON, rozgałęziaj się według `ok` i nigdy nie zeskrobuj tekstu przeznaczonego dla człowieka. Jedynym wyjątkiem jest `download --stdout`: zapisuje bajty obiektu na stdout, przy powodzeniu nie wypisuje JSON, a obiekt błędu wysyła na stderr.
+Każde polecenie wypisuje dokładnie jeden obiekt JSON na stdout i nic więcej. Obiekt zawsze niesie wartość logiczną `ok`. Przy powodzeniu `ok` ma wartość `true` i obecne są pola specyficzne dla polecenia. Przy niepowodzeniu `ok` ma wartość `false`, ustawiane są stabilny kod błędu `code` oraz przeznaczony dla człowieka `message`, a proces kończy się niezerowym kodem. Parsuj stdout jako JSON, rozgałęziaj się według `ok` i nigdy nie zeskrobuj tekstu przeznaczonego dla człowieka. Jedynym wyjątkiem jest `download --stdout`: zapisuje bajty obiektu na stdout, przy powodzeniu nie wypisuje JSON, a obiekt błędu wysyła na stderr.
 
 ## Jak sterować nim bezpiecznie
 
@@ -42,6 +42,7 @@ Każde polecenie wypisuje dokładnie jeden obiekt JSON na stdout i nic więcej. 
 - Dla dużych danych wejściowych narzędzie dzieli obiekt na części plus manifest, więc wywołujący pracuje z pojedynczym zwróconym uchwytem, a nie z poszczególnymi częściami.
 - Ustaw `MTPROTO_STORE_AGE_PASSPHRASE` (lub odbiorcę), aby przechowywać szyfrogram, i zachowaj klucz, bez niego danych nie da się odzyskać.
 - Spodziewaj się wycofania FLOOD_WAIT przy ograniczaniu przez Telegram, dawaj długim operacjom hojny limit czasu (`MTPROTO_STORE_TIMEOUT_SEC`).
+- Ukończone `verify` zwraca `ok: true` nawet wtedy, gdy obiekt jest uszkodzony. Sprawdzaj też `verified`.
 
 ## Wkład jako agent
 

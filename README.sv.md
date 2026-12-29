@@ -41,12 +41,12 @@ Inget Python, inget bot-API, ingen extern körmiljö. En enda statisk Go-binär 
 ## Vad det gör
 
 - Loggar in på ett Telegram-**användarkonto** (telefonnummer -> inloggningskod -> valfritt 2FA-lösenord) och emulerar den officiella Telegram Desktop-klienten, vilket håller sessionerna stabila och undviker utloggningskonflikter med andra klienter.
-- Lagrar godtyckliga filer som **uppdelade uppladdningar** i en privat kanal och kringgår botens storleksgränser (upp till 2 GB per fil, eller 4 GB med Telegram Premium).
-- Skapar eller återanvänder sin egen privata **lagringskanal**, märkt med ett konfigurerbart suffix så att den bara rör sina egna kanaler.
+- Lagrar godtyckliga filer som **uppdelade uppladdningar** i en privat kanal och kringgår botens storleksgränser. Varje lagrat dokument rymmer upp till 1999 MiB, och större filer delas upp automatiskt.
+- Skapar eller återanvänder sin egen privata **lagringskanal**, märkt med ett konfigurerbart suffix, och väljer bara kanaler som ditt konto har skapat (eller den du låser med `--channel-id`).
 - Delar upp filer **av valfri storlek** över flera dokument som binds samman av ett manifest, så att taket per fil aldrig begränsar ett enskilt objekt, och delarna sätts ihop igen och integritetskontrolleras vid nedladdning.
-- Verifierar integriteten med en lagrad **sha256**, kontrollerad automatiskt vid nedladdning, och kommandot `verify` kontrollerar ett lagrat objekt på nytt utan att ladda ner det.
+- Verifierar integriteten med en lagrad **sha256**, kontrollerad automatiskt vid nedladdning, och kommandot `verify` kontrollerar ett lagrat objekt på nytt utan att skriva det till disk.
 - Valfri **klientsidig kryptering** med [age](https://age-encryption.org) (tillval, av som standard), som håller nyttolasterna privata från servern.
-- **Strömmar** ett objekt direkt från stdin (`upload --stdin`) eller till stdout (`download --stdout`), så att en producent eller konsument kan skicka godtyckligt stora data genom `tar` utan att först lagra dem på disk.
+- **Strömmar** ett objekt direkt från stdin (`upload --stdin`) eller till stdout (`download --stdout`), så att en producent eller konsument kan skicka godtyckligt stora data genom `tar` utan att först lagra hela objektet på disk (en uppladdning håller en del i taget i tillståndskatalogen).
 - Listar lagrade objekt, står emot FLOOD_WAIT-strypning och skriver ut maskinläsbar JSON på stdout (nollskild avslutningskod vid fel) för enkel skriptning.
 
 Byggd på [`gotd/td`](https://github.com/gotd/td) (ren Go-MTProto).
@@ -56,6 +56,8 @@ Byggd på [`gotd/td`](https://github.com/gotd/td) (ren Go-MTProto).
 Ladda ner en förbyggd binär för din plattform från den [senaste releasen](https://github.com/VictorGabriel7Dev/mtproto-store/releases/latest), för Linux (arm64, armv7, amd64, 386), macOS (amd64, arm64) och Windows (amd64, arm64), och varje release levererar även `SHA256SUMS.txt`. De statiska Linux-binärerna körs även på Android. Eller bygg från källkod (nedan).
 
 ## Bygga
+
+Kräver Go 1.26 eller senare.
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mtproto-store .
@@ -75,11 +77,11 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mtp
 | `-s -w -trimpath` | ~16 MB |
 | samma som ovan, sedan `upx --best --lzma` | ~5-6 MB |
 
-MTProto-stacken (`gotd/td` plus en TLS-kamouflageresolver som efterliknar Telegram Desktop) står för merparten av storleken. CI publicerar **UPX-komprimerade** release-binärer för varje målplattform, och UPX packar upp sig själv vid start med försumbar overhead. Om du föredrar att inte distribuera packade binärer är den okomprimerade `-s -w`-byggningen reservalternativet.
+MTProto-stacken (`gotd/td` plus en TLS-kamouflageresolver som efterliknar Telegram Desktop) står för merparten av storleken. CI komprimerar release-binärerna för Linux med **UPX**, som packar upp sig själv vid start med försumbar overhead. Binärerna för macOS och Windows publiceras okomprimerade. Om du föredrar att inte distribuera packade binärer är den okomprimerade `-s -w`-byggningen reservalternativet.
 
 ## Användning
 
-Varje kommando skriver ut ett enda JSON-objekt till stdout (`"ok": true | false`).
+Varje kommando skriver ut ett enda JSON-objekt till stdout (`"ok": true | false`), utom `download --stdout`, som skriver själva objektet.
 
 | Kommando | Syfte |
 |---|---|
@@ -92,13 +94,13 @@ Varje kommando skriver ut ett enda JSON-objekt till stdout (`"ok": true | false`
 | `upload --stdin --name <name>` | Laddar upp en ström läst från stdin som ett enda objekt |
 | `download --ref <id> --out <path> [flags]` | Ladda ner ett lagrat objekt (sätts ihop igen och integritetsverifieras) |
 | `download --ref <id> --stdout` | Skriver ett lagrat objekt till stdout (nyttolast till stdout, fel till stderr) |
-| `verify --ref <id>` | Kontrollera ett lagrat objekts sha256 på nytt utan att ladda ner det |
+| `verify --ref <id>` | Kontrollera ett lagrat objekts sha256 på nytt utan att skriva det till disk (data överförs ändå) |
 | `delete --ref <id>[,<id>...]` | Ta bort ett eller flera lagrade objekt (även delarna av ett uppdelat objekt) |
 | `list-remote` (alias `list-backups`) | Lista lagrade objekt |
 | `meta --ref <id>` | Visa ett objekts lagrade metadata utan att ladda ner |
 | `usage` | Rapportera hur många objekt och byte som lagras |
 | `version` (aliases `--version`, `-v`) | Skriver ut byggets version och commit |
-| `logout` | Släpp den lokala sessionen |
+| `logout` | Avsluta sessionen hos Telegram och radera den lokalt |
 
 ## Konfiguration (miljö)
 
@@ -116,9 +118,10 @@ Varje kommando skriver ut ett enda JSON-objekt till stdout (`"ok": true | false`
 | `MTPROTO_STORE_AGE_PASSPHRASE_FILE` | (ingen) | Läser age-lösenfrasen från en fil i stället för miljön (håller den borta från `/proc/<pid>/environ`) |
 | `MTPROTO_STORE_AGE_RECIPIENT` | (ingen) | age X25519-publik(a) nyckel(nycklar) att kryptera till (asymmetriskt) |
 | `MTPROTO_STORE_AGE_IDENTITY` | (ingen) | age X25519-hemlig nyckel, eller en sökväg till en, för att dekryptera |
-| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Tidsgräns per operation, i sekunder |
+| `MTPROTO_STORE_REQUIRE_ENCRYPTION` | (ingen) | Sätt till `1` för att vägra lagra eller återställa något okrypterat |
+| `MTPROTO_STORE_TIMEOUT_SEC` | `1800` | Tidsgräns för en överföring eller listning, i sekunder |
 
-**Krypteringsnot:** Telegram-kanaler är inte totalsträckskrypterade. Ange `MTPROTO_STORE_AGE_PASSPHRASE` (eller `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, eller en mottagare) för att lagra chiffertext, så är nyttolasten privat från servern, men bildtextens metadata (namn, storlekar) är det inte. age är ett autentiserat format, så en felaktig nyckel eller manipulation gör att dekrypteringen misslyckas i stället för att ge felaktiga byte, och ingen separat hash av klartexten lagras. Håll lösenfrasen eller nyckeln säker: utan den kan krypterade objekt inte återställas.
+**Krypteringsnot:** Telegram-kanaler är inte totalsträckskrypterade. Ange `MTPROTO_STORE_AGE_PASSPHRASE` (eller `MTPROTO_STORE_AGE_PASSPHRASE_FILE`, eller en mottagare) för att lagra chiffertext, så är nyttolasten privat från servern, men bildtextens metadata (namn, storlekar, etikett, operations-id och uppladdningstid) är det inte. age är ett autentiserat format, så en felaktig nyckel eller manipulation gör att dekrypteringen misslyckas i stället för att ge felaktiga byte, och ingen separat hash av klartexten lagras. Håll lösenfrasen eller nyckeln säker: utan den kan krypterade objekt inte återställas.
 
 **Villkor för tjänsten (not):** de inbyggda standardvärdena emulerar den officiella Telegram Desktop-klienten. För dina egna driftsättningar, skaffa och ange ditt eget `api_id` / `api_hash` på <https://my.telegram.org> och läs igenom Telegrams användarvillkor. Du är ansvarig för hur du använder ditt konto.
 
@@ -129,11 +132,12 @@ Tillståndskatalogen innehåller allt som verktyget behåller mellan körningar,
 | Sökväg | Innehåll |
 |---|---|
 | `creds/telegram.session` | den autentiserade **sessionen** |
-| `dests/telegram.json` | den upplösta referensen till lagringskanalen |
+| `dests/telegram.json` | referensen till lagringskanalen samt kontots id, namn och telefonnummer |
 | `staging/tg_auth.json` | kortlivat inloggningstillstånd (mellan `send-code` och `sign-in`) |
+| `staging/*.mtps` | tillfälliga uppladdningsfiler, tas bort när uppladdningen är klar |
 | `logs/progress-*.json` | förlopp per operation |
 
-**Sessionen är en känslig autentiseringsuppgift**: vem som helst som kan läsa den kontrollerar kontot, utan lösenord eller 2FA-fråga. Verktyget skapar katalogen `0700` och skriver sessionen `0600`, men det verkliga skyddet är *var* du pekar `MTPROTO_STORE_STATE`. Håll den på privat lagring. Specifikt på Android, föredra **Credential-Encrypted**-lagring (t.ex. under `/data/misc_ce/<user>`), som låses upp först efter att användaren autentiserat sig, framför **Device-Encrypted**-lagring (t.ex. `/data/adb`, läsbar före första upplåsningen).
+**Sessionen är en känslig autentiseringsuppgift**: vem som helst som kan läsa den kontrollerar kontot, utan lösenord eller 2FA-fråga. Verktyget skapar katalogen `0700` (en som redan finns behåller sina rättigheter) och skriver sessionen `0600`, men det verkliga skyddet är *var* du pekar `MTPROTO_STORE_STATE`. Håll den på privat lagring. Specifikt på Android, föredra **Credential-Encrypted**-lagring (t.ex. under `/data/misc_ce/<user>`), som låses upp först efter att användaren autentiserat sig, framför **Device-Encrypted**-lagring (t.ex. `/data/adb`, läsbar före första upplåsningen).
 
 ## Erkännanden
 
@@ -141,11 +145,11 @@ Kärnan i det här verktyget skrevs ursprungligen av **Ash ([@ash-iir](https://g
 
 ## AI-agenter
 
-Det här projektet välkomnar AI- och agentbidragsgivare. Verktyget är huvudlöst och skriptbart: varje kommando skriver ut ett enda JSON-objekt på stdout (`"ok": true | false`), specificerat i [CONTRACT.md](CONTRACT.md) och förklarat för automatisering i [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Agentförfattade ändringar hålls till samma granskningskrav som mänskliga, se [CONTRIBUTING.md](CONTRIBUTING.md).
+Det här projektet välkomnar AI- och agentbidragsgivare. Verktyget är huvudlöst och skriptbart: varje kommando svarar i JSON (`"ok": true | false`), specificerat i [CONTRACT.md](CONTRACT.md) och förklarat för automatisering i [docs/AI-AGENTS.md](docs/AI-AGENTS.md). Agentförfattade ändringar hålls till samma granskningskrav som mänskliga, se [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Dokumentation
 
-Den fullständiga dokumentationen finns i [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), en sida per språk. Det maskinläsbara kommandokontraktet finns i [CONTRACT.md](CONTRACT.md), versionshistoriken i [CHANGELOG.md](CHANGELOG.md) och rapporteringsvägledningen i [SECURITY.md](SECURITY.md). Varje wiki-sida är också översatt till alla språk som stöds, välj din från växlaren högst upp.
+Den fullständiga dokumentationen finns i [Wiki](https://github.com/VictorGabriel7Dev/mtproto-store/wiki), en sida per språk. Det maskinläsbara kommandokontraktet finns i [CONTRACT.md](CONTRACT.md), versionshistoriken i [CHANGELOG.md](CHANGELOG.md) och rapporteringsvägledningen i [SECURITY.md](SECURITY.md). Alla wiki-sidor utom kommandokontraktet är översatta, välj ditt språk högst upp på sidan.
 
 ## Se även
 

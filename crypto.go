@@ -77,6 +77,42 @@ func passphraseConfigured() bool {
 		strings.TrimSpace(os.Getenv("MTPROTO_STORE_AGE_PASSPHRASE_FILE")) != ""
 }
 
+// encryptionRequired reports MTPROTO_STORE_REQUIRE_ENCRYPTION. With it, nothing is stored
+// or accepted in the clear, whatever happened to the key variables or whoever posted the
+// object. Any value other than an explicit "no" turns it on.
+func encryptionRequired() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("MTPROTO_STORE_REQUIRE_ENCRYPTION"))) {
+	case "", "0", "no", "off", "false":
+		return false
+	}
+	return true
+}
+
+// checkCanEncrypt refuses an upload that would be stored in the clear against
+// MTPROTO_STORE_REQUIRE_ENCRYPTION.
+func checkCanEncrypt() error {
+	if encryptionRequired() && !ageEncryptEnabled() {
+		return errors.New("MTPROTO_STORE_REQUIRE_ENCRYPTION is set but no passphrase or recipient is")
+	}
+	return nil
+}
+
+// checkCanDecrypt runs before a transfer: without a usable key, or for an object that is
+// not encrypted when it has to be, the failure would otherwise only show after it.
+func checkCanDecrypt(encrypted bool) error {
+	if !encrypted {
+		if encryptionRequired() {
+			return errors.New("object is not encrypted and MTPROTO_STORE_REQUIRE_ENCRYPTION is set")
+		}
+		return nil
+	}
+	if !ageDecryptAvailable() {
+		return errNoKey
+	}
+	_, err := ageIdentities()
+	return err
+}
+
 func ageEncryptEnabled() bool {
 	return passphraseConfigured() || os.Getenv("MTPROTO_STORE_AGE_RECIPIENT") != ""
 }
@@ -111,6 +147,11 @@ func ageRecipients() ([]age.Recipient, error) {
 	return rs, nil
 }
 
+// maxScryptWork is the most expensive passphrase object accepted, as a power of two. This
+// tool writes 18 (256 MiB of memory). The library would accept 22 (4 GiB), enough for a
+// forged object to exhaust the memory of a phone.
+const maxScryptWork = 19
+
 func ageIdentities() ([]age.Identity, error) {
 	p, err := agePassphrase()
 	if err != nil {
@@ -121,6 +162,7 @@ func ageIdentities() ([]age.Identity, error) {
 		if err != nil {
 			return nil, err
 		}
+		id.SetMaxWorkFactor(maxScryptWork)
 		return []age.Identity{id}, nil
 	}
 	v := strings.TrimSpace(os.Getenv("MTPROTO_STORE_AGE_IDENTITY"))
@@ -223,19 +265,24 @@ func decryptFile(ctx context.Context, encPath, outPath string) error {
 	}
 	out, err := os.CreateTemp(filepath.Dir(outPath), "dec-*.mtps")
 	if err != nil {
-		return err
+		return fail("ERR_DOWNLOAD", err)
 	}
 	tmp := out.Name()
-	if _, err := io.Copy(out, ctxReader{ctx, r}); err != nil {
-		out.Close()
-		_ = os.Remove(tmp)
-		return err
+	dst := &outputWriter{w: out}
+	_, err = io.Copy(dst, ctxReader{ctx, r})
+	if cErr := out.Close(); cErr != nil && err == nil {
+		dst.err = cErr
 	}
-	if err := out.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return err
+	if err == nil && dst.err == nil {
+		dst.err = os.Rename(tmp, outPath)
 	}
-	return os.Rename(tmp, outPath)
+	if err != nil || dst.err != nil {
+		_ = os.Remove(tmp) // it holds plaintext
+	}
+	if dst.err != nil {
+		return fail("ERR_DOWNLOAD", fmt.Errorf("write output: %w", dst.err))
+	}
+	return err
 }
 
 // encryptStream returns a reader yielding src age-encrypted. An error on the source or
@@ -258,13 +305,16 @@ func encryptStream(src io.Reader, recs []age.Recipient) *io.PipeReader {
 	return pr
 }
 
+var errNoKey = errors.New("object is encrypted: set MTPROTO_STORE_AGE_PASSPHRASE, MTPROTO_STORE_AGE_PASSPHRASE_FILE or MTPROTO_STORE_AGE_IDENTITY")
+
 // errConsumerStopped is what the producer of decryptStream sees once decryption or the
 // output has already failed: a consequence, never the cause to report.
 var errConsumerStopped = errors.New("consumer stopped")
 
 // decryptStream runs produce, which writes the stored ciphertext, and writes the
 // plaintext to out. A genuine producer failure (transfer, sha256) wins over the decrypt
-// error it causes downstream; otherwise a decrypt or output failure is ERR_DECRYPT.
+// error it causes downstream. A failing out (a full disk, a closed pipe) is ERR_DOWNLOAD,
+// as it is for an object that is not encrypted, and only a failed decryption is ERR_DECRYPT.
 func decryptStream(produce func(w io.Writer) error, out io.Writer, ids []age.Identity) error {
 	pr, pw := io.Pipe()
 	done := make(chan error, 1)
@@ -274,8 +324,9 @@ func decryptStream(produce func(w io.Writer) error, out io.Writer, ids []age.Ide
 		done <- err
 	}()
 	r, err := age.Decrypt(pr, ids...)
+	dst := &outputWriter{w: out}
 	if err == nil {
-		_, err = io.Copy(out, r)
+		_, err = io.Copy(dst, r)
 	}
 	if err != nil {
 		_ = pr.CloseWithError(errConsumerStopped) // unblock a producer stuck in Write
@@ -283,10 +334,27 @@ func decryptStream(produce func(w io.Writer) error, out io.Writer, ids []age.Ide
 	if pErr := <-done; pErr != nil && !errors.Is(pErr, errConsumerStopped) {
 		return pErr
 	}
+	if dst.err != nil {
+		return fail("ERR_DOWNLOAD", fmt.Errorf("write output: %w", dst.err))
+	}
 	if err != nil {
 		return fail("ERR_DECRYPT", err)
 	}
 	return nil
+}
+
+// outputWriter remembers a failure of w, to tell it from a failure to decrypt.
+type outputWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (o *outputWriter) Write(p []byte) (int, error) {
+	n, err := o.w.Write(p)
+	if err != nil {
+		o.err = err
+	}
+	return n, err
 }
 
 // isEncryptedMeta reports whether a stored object was encrypted at upload.

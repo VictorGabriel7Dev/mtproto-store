@@ -34,6 +34,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/gotd/td/telegram/downloader"
@@ -41,8 +42,7 @@ import (
 	"github.com/gotd/td/tg"
 )
 
-// A file larger than Telegram's per-file ceiling (~2 GB on a free account, 4 GB
-// with Premium, bounded by the 3999-part upload limit) is stored as N part
+// A file larger than one document can hold (see maxDocParts) is stored as N part
 // documents tied together by a manifest document. The manifest's own message id
 // is the handle the caller receives; download fetches the manifest, then every
 // part, verifies each part's sha256 and the whole-file sha256, and reassembles
@@ -57,11 +57,17 @@ const manifestMarker = "mtproto-store/manifest@1"
 // to ERR_VERIFY rather than a generic download error.
 var errSHAMismatch = errors.New("sha256 mismatch")
 
-// cfgChunkSize is the maximum bytes per part. The 1900 MiB default stays safely
-// under the 2 GB free-account ceiling; a host can raise it (up to its account
-// ceiling) with MTPROTO_STORE_CHUNK_MB.
+// maxDocParts is the most transfer parts Telegram takes for one document. At the largest
+// part size (512 KiB) that is just under 2 GiB.
+const maxDocParts = 3999
+
+// cfgChunkSize is the maximum bytes per part document. The default is 1900 MiB, or less
+// when a smaller MTPROTO_STORE_PART_KB would need more than maxDocParts for that.
 func cfgChunkSize() int64 {
-	return int64(envInt("MTPROTO_STORE_CHUNK_MB", 1900)) * 1024 * 1024
+	if mb := envInt("MTPROTO_STORE_CHUNK_MB", 0); mb > 0 {
+		return int64(mb) * 1024 * 1024
+	}
+	return min(1900*1024*1024, maxDocParts*int64(cfgPartSize()))
 }
 
 // needsSplit reports whether a file of this size must be split into parts.
@@ -152,18 +158,43 @@ func sendDoc(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, inFile
 	return id, nil
 }
 
-// maxDeleteBatch is the most message ids Telegram takes in one delete request.
-const maxDeleteBatch = 100
+// maxMessageBatch is the most message ids Telegram takes in one request.
+const maxMessageBatch = 100
+
+// onlyParts returns the ids that hold a part of a split object. A manifest is just a
+// document, so one written by someone else could name any message in the channel.
+func onlyParts(ctx context.Context, api *tg.Client, ch *tg.InputPeerChannel, ids []int) ([]int, error) {
+	var parts []int
+	for batch := range slices.Chunk(ids, maxMessageBatch) {
+		req := &tg.ChannelsGetMessagesRequest{Channel: &tg.InputChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash}}
+		for _, id := range batch {
+			req.ID = append(req.ID, &tg.InputMessageID{ID: id})
+		}
+		res, err := api.ChannelsGetMessages(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		mod, ok := res.AsModified()
+		if !ok {
+			continue
+		}
+		for _, mClass := range mod.GetMessages() {
+			if msg, _, meta, ok := storedDoc(mClass); ok && isPartMeta(meta) {
+				parts = append(parts, msg.ID)
+			}
+		}
+	}
+	return parts, nil
+}
 
 // deleteMessages deletes ids from the channel in batches and returns the total
 // affected count. It stops at the first failing batch.
 func deleteMessages(ctx context.Context, api *tg.Client, ch *tg.InputPeerChannel, ids []int) (int, error) {
 	total := 0
-	for start := 0; start < len(ids); start += maxDeleteBatch {
-		end := min(start+maxDeleteBatch, len(ids))
+	for batch := range slices.Chunk(ids, maxMessageBatch) {
 		res, err := api.ChannelsDeleteMessages(ctx, &tg.ChannelsDeleteMessagesRequest{
 			Channel: &tg.InputChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash},
-			ID:      ids[start:end],
+			ID:      batch,
 		})
 		if err != nil {
 			return total, err
@@ -175,7 +206,7 @@ func deleteMessages(ctx context.Context, api *tg.Client, ch *tg.InputPeerChannel
 
 // rollbackParts best-effort deletes the parts of an aborted split. The usual cause is
 // the operation deadline, so it runs on a detached context; the connection itself
-// outlives that deadline by rollbackGrace (see runTransfer), otherwise the delete
+// outlives that deadline by rollbackGrace (see runClient), otherwise the delete
 // would have no transport left to travel on.
 func rollbackParts(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, posted []int) {
 	ch, ok := peer.(*tg.InputPeerChannel)
@@ -202,18 +233,19 @@ func uploadLargeFile(ctx context.Context, api *tg.Client, u *uploader.Uploader, 
 	// failure before the manifest lands, best-effort delete the parts already posted.
 	var posted []int
 	defer func() {
-		if err != nil {
+		if err != nil && !errors.Is(err, errManifestUnknown) {
 			rollbackParts(ctx, api, peer, posted)
 		}
 	}()
 
 	bounds := chunkBoundaries(size, cfgChunkSize())
 	parts := make([]manifestPart, 0, len(bounds))
+	whole := sha256.New()
 	for i, b := range bounds {
 		ph := sha256.New()
 		sr := io.NewSectionReader(f, b[0], b[1])
 		partName := fmt.Sprintf("%s.part%04d", fileName, i)
-		inFile, upErr := u.FromReader(ctx, partName, io.TeeReader(sr, ph))
+		inFile, upErr := u.Upload(ctx, uploader.NewUpload(partName, io.TeeReader(sr, io.MultiWriter(ph, whole)), b[1]))
 		if upErr != nil {
 			return 0, 0, fmt.Errorf("upload part %d/%d of %s: %w", i+1, len(bounds), fileName, upErr)
 		}
@@ -238,19 +270,37 @@ func uploadLargeFile(ctx context.Context, api *tg.Client, u *uploader.Uploader, 
 		}
 	}
 
-	m := fileManifest{Marker: manifestMarker, Name: fileName, Size: size, SHA256: wholeSHA, PartCount: len(bounds), Parts: parts}
-	mb, _ := json.Marshal(m)
-	manifestName := fileName + ".manifest.json"
-	mInFile, upErr := u.FromBytes(ctx, manifestName, mb)
-	if upErr != nil {
-		return 0, 0, fmt.Errorf("upload manifest of %s: %w", fileName, upErr)
+	if hex.EncodeToString(whole.Sum(nil)) != wholeSHA {
+		return 0, 0, fmt.Errorf("%s: %w", fileName, errFileChanged)
+	}
+
+	m := fileManifest{Name: fileName, Size: size, SHA256: wholeSHA, Parts: parts}
+	manifestID, err = storeManifest(ctx, api, u, peer, m, label, extra)
+	if err != nil {
+		return 0, 0, err
+	}
+	return manifestID, len(parts), nil
+}
+
+// storeManifest posts the manifest that ties the parts together and returns its message
+// id. An error that wraps errManifestUnknown means the parts must not be deleted.
+func storeManifest(ctx context.Context, api *tg.Client, u *uploader.Uploader, peer tg.InputPeerClass, m fileManifest, label string, extra map[string]any) (int, error) {
+	m.Marker, m.PartCount = manifestMarker, len(m.Parts)
+	mb, err := json.Marshal(m)
+	if err != nil {
+		return 0, err
+	}
+	fileName := m.Name + ".manifest.json"
+	inFile, err := u.FromBytes(ctx, fileName, mb)
+	if err != nil {
+		return 0, fmt.Errorf("upload manifest of %s: %w", m.Name, err)
 	}
 	capm := map[string]any{
 		"marker":     manifestMarker,
-		"name":       fileName,
-		"size":       size,
-		"sha256":     wholeSHA,
-		"part_count": len(bounds),
+		"name":       m.Name,
+		"size":       m.Size,
+		"sha256":     m.SHA256,
+		"part_count": m.PartCount,
 	}
 	if label != "" {
 		capm["label"] = label
@@ -258,11 +308,62 @@ func uploadLargeFile(ctx context.Context, api *tg.Client, u *uploader.Uploader, 
 	for k, v := range extra {
 		capm[k] = v
 	}
-	manifestID, err = sendDoc(ctx, api, peer, mInFile, manifestName, capm)
+	id, err := sendDoc(ctx, api, peer, inFile, fileName, capm)
 	if err != nil {
-		return 0, 0, fmt.Errorf("send manifest of %s: %w", fileName, err)
+		err = fmt.Errorf("send manifest of %s: %w", m.Name, err)
+		if rErr := removeLostManifest(ctx, api, peer, m.Parts); rErr != nil {
+			err = fmt.Errorf("%w (%w: %w)", err, errManifestUnknown, rErr)
+		}
+		return 0, err
 	}
-	return manifestID, len(bounds), nil
+	return id, nil
+}
+
+// errManifestUnknown marks a failed upload whose manifest may be in the channel. Its parts
+// are kept: without them, a complete looking object could not be downloaded.
+var errManifestUnknown = errors.New("its parts were kept, since the manifest may have been stored")
+
+// errFileChanged refuses to store a file that was modified between hashing and sending: its
+// recorded sha256 would not match, and it could never be downloaded.
+var errFileChanged = errors.New("file changed while it was being uploaded")
+
+// removeLostManifest deletes the manifest of parts, if it is there. Sending it can fail on
+// this side after the server stored it (a deadline, a stop request, a lost answer).
+func removeLostManifest(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, parts []manifestPart) error {
+	ch, ok := peer.(*tg.InputPeerChannel)
+	if !ok || len(parts) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lostManifestTimeout)
+	defer cancel()
+	last := parts[len(parts)-1].MessageID
+	history, err := api.MessagesGetHistory(ctx, &tg.MessagesGetHistoryRequest{Peer: peer, MinID: last, Limit: 100})
+	if err != nil {
+		return err
+	}
+	mod, ok := history.AsModified()
+	if !ok {
+		return nil
+	}
+	var found []int
+	for _, mClass := range mod.GetMessages() {
+		msg, doc, meta, ok := storedDoc(mClass)
+		if !ok || msg.ID <= last || !isManifestMeta(meta) {
+			continue
+		}
+		m, err := manifestFromDoc(ctx, api, doc)
+		if errors.Is(err, errManifestParse) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if len(m.Parts) > 0 && m.Parts[0].MessageID == parts[0].MessageID {
+			found = append(found, msg.ID)
+		}
+	}
+	_, err = deleteMessages(ctx, api, ch, found)
+	return err
 }
 
 // countingReader counts the bytes read through it, so an encrypting stream upload
@@ -319,7 +420,7 @@ func drainChunkToTemp(r io.Reader, chunkSize int64, whole io.Writer) (tmpPath st
 func uploadStream(ctx context.Context, api *tg.Client, u *uploader.Uploader, peer tg.InputPeerClass, r io.Reader, name, label, opid string, encrypted bool, plainSize func() int64) (manifestID int, partCount int, size int64, err error) {
 	var posted []int
 	defer func() {
-		if err != nil {
+		if err != nil && !errors.Is(err, errManifestUnknown) {
 			rollbackParts(ctx, api, peer, posted)
 		}
 	}()
@@ -371,31 +472,14 @@ func uploadStream(ctx context.Context, api *tg.Client, u *uploader.Uploader, pee
 	}
 
 	wholeSHA := hex.EncodeToString(whole.Sum(nil))
-	m := fileManifest{Marker: manifestMarker, Name: name, Size: total, SHA256: wholeSHA, PartCount: idx, Parts: parts}
-	mb, _ := json.Marshal(m)
-	manifestName := name + ".manifest.json"
-	mInFile, upErr := u.FromBytes(ctx, manifestName, mb)
-	if upErr != nil {
-		return 0, 0, 0, fmt.Errorf("upload manifest of %s: %w", name, upErr)
-	}
-	capm := map[string]any{
-		"marker":     manifestMarker,
-		"name":       name,
-		"size":       total,
-		"sha256":     wholeSHA,
-		"part_count": idx,
-	}
-	if label != "" {
-		capm["label"] = label
-	}
+	m := fileManifest{Name: name, Size: total, SHA256: wholeSHA, Parts: parts}
+	var extra map[string]any
 	if encrypted {
-		capm["encrypted"] = true
-		capm["orig_name"] = name
-		capm["plain_size"] = plainSize()
+		extra = map[string]any{"encrypted": true, "orig_name": name, "plain_size": plainSize()}
 	}
-	manifestID, err = sendDoc(ctx, api, peer, mInFile, manifestName, capm)
+	manifestID, err = storeManifest(ctx, api, u, peer, m, label, extra)
 	if err != nil {
-		return 0, 0, 0, fmt.Errorf("send manifest of %s: %w", name, err)
+		return 0, 0, 0, err
 	}
 	return manifestID, idx, total, nil
 }
@@ -537,7 +621,7 @@ func downloadManifest(ctx context.Context, api *tg.Client, peer tg.InputPeerClas
 			return fmt.Errorf("part %d: got %s want %s: %w", p.Index, got, p.SHA256, errSHAMismatch)
 		}
 		if opid != "" {
-			updateProgress(opid, fmt.Sprintf("telegram: %s part %d/%d", m.Name, n+1, len(parts)), m.Name, int(float64(n+1)/float64(len(parts))*100))
+			updateProgress(opid, fmt.Sprintf("telegram: %s part %d/%d", m.Name, n+1, len(parts)), m.Name, int(float64(n+1)/float64(len(parts))*95))
 		}
 	}
 	if err := of.Close(); err != nil {
@@ -548,5 +632,9 @@ func downloadManifest(ctx context.Context, api *tg.Client, peer tg.InputPeerClas
 		_ = os.Remove(tmp)
 		return fmt.Errorf("whole-file: got %s want %s: %w", got, m.SHA256, errSHAMismatch)
 	}
-	return os.Rename(tmp, outPath)
+	if err := os.Rename(tmp, outPath); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }

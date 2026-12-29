@@ -34,7 +34,7 @@ Gracias por ayudar a mejorar mtproto-store. Los contribuyentes humanos y los de 
 
 - Abre un issue (o contacta por una de las vías de abajo) antes de un cambio grande, para acordar primero la dirección.
 - Mantén el alcance acotado: una corrección o función por pull request.
-- Respeta las convenciones del proyecto: Go idiomático (`gofmt`, `go vet` limpio), el contrato JSON headless en [CONTRACT.md](../../CONTRACT.md), comentarios de código breves, y el banner completo de la cadena de contactos en cada archivo fuente.
+- Respeta las convenciones del proyecto: Go idiomático (`gofmt`, `go vet` limpio), el contrato JSON headless en [CONTRACT.md](../../CONTRACT.md), comentarios de código breves, y el banner del proyecto en cada archivo fuente (salvo los tests).
 - Las compilaciones son siempre release, nunca debug.
 - Las traducciones deben conservar los diacríticos (sin conversión a ASCII), y el `CHANGELOG.md` permanece solo en inglés.
 

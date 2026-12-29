@@ -34,6 +34,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,6 +46,7 @@ import (
 	"github.com/gotd/td/telegram/query/dialogs"
 	"github.com/gotd/td/telegram/uploader"
 	"github.com/gotd/td/tg"
+	"github.com/gotd/td/tgerr"
 )
 
 // Default credentials emulate the official Telegram Desktop client, which keeps
@@ -166,7 +168,9 @@ func printJSON(v any) {
 	stdoutClaimed = true
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
-	_ = enc.Encode(v)
+	if enc.Encode(v) != nil { // a full disk or closed pipe: the host never got the answer
+		exitFailed = true
+	}
 }
 
 // exitFailed is set whenever an error object is printed, so main can exit with a
@@ -250,9 +254,32 @@ func generateRandomChannelName() string {
 	}
 }
 
-func isStoreChannel(title string) bool {
-	return strings.HasSuffix(strings.TrimSpace(title), storeTag())
+func isStoreChannel(c *tg.Channel) bool {
+	return c.Creator && !c.Megagroup && strings.HasSuffix(strings.TrimSpace(c.Title), storeTag())
 }
+
+// Deadlines of the commands that move no payload. Transfers use cfgOpTimeout, and so do
+// the commands that go through a whole channel, once connected.
+const (
+	commandTimeout   = 45 * time.Second
+	authCheckTimeout = 5 * time.Second
+)
+
+// requireAuth returns the logged-in account. A server that could not be asked is a
+// connection error, never "not logged in": a host would start a needless new login.
+func requireAuth(ctx context.Context, client *telegram.Client) (*tg.User, error) {
+	status, err := client.Auth().Status(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if status == nil || !status.Authorized {
+		return nil, fail("ERR_NOT_AUTH", errors.New("Not authenticated with Telegram"))
+	}
+	return status.User, nil
+}
+
+// adjustClient lets the tests point every command at an in-memory server.
+var adjustClient func(*telegram.Options)
 
 func createClient() (*telegram.Client, error) {
 	sessPath := getSessionPath()
@@ -266,6 +293,9 @@ func createClient() (*telegram.Client, error) {
 		Device:         telegram.DeviceTDesktopWindows(),
 		Resolver:       telegram.TDesktopResolver(),
 		Middlewares:    clientMiddlewares(),
+	}
+	if adjustClient != nil {
+		adjustClient(&opts)
 	}
 	id, hash := appCreds()
 	return telegram.NewClient(id, hash, opts), nil
@@ -294,9 +324,7 @@ func findChannelInDialogs(ctx context.Context, api *tg.Client, match func(*tg.Ch
 }
 
 func findStorageChannel(ctx context.Context, api *tg.Client) (*tg.Channel, error) {
-	return findChannelInDialogs(ctx, api, func(ch *tg.Channel) bool {
-		return isStoreChannel(ch.Title)
-	})
+	return findChannelInDialogs(ctx, api, isStoreChannel)
 }
 
 func saveDestConfig(ch *tg.Channel, user *tg.User) error {
@@ -324,7 +352,20 @@ func saveDestConfig(ch *tg.Channel, user *tg.User) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
 		return err
 	}
-	return os.WriteFile(p, data, 0600)
+	return writeFileAtomic(p, data)
+}
+
+// writeFileAtomic replaces p in one step, so a reader never sees half of it.
+func writeFileAtomic(p string, data []byte) error {
+	tmp := p + ".tmp"
+	err := os.WriteFile(tmp, data, 0600)
+	if err == nil {
+		err = os.Rename(tmp, p)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+	}
+	return err
 }
 
 func loadDestConfig() (*TelegramDest, error) {
@@ -338,6 +379,11 @@ func loadDestConfig() (*TelegramDest, error) {
 		return nil, err
 	}
 	return &d, nil
+}
+
+// validOpid keeps the operation id, which names the progress file, inside logs/.
+func validOpid(opid string) bool {
+	return !strings.ContainsAny(opid, "/\\\x00")
 }
 
 func updateProgress(opid, phase, item string, percent int) {
@@ -358,70 +404,37 @@ func updateProgress(opid, phase, item string, percent int) {
 	if err != nil {
 		return
 	}
-	// Written aside and renamed, so a host polling the file never reads half of it.
-	tmp := f + ".tmp"
-	if os.WriteFile(tmp, data, 0600) == nil {
-		_ = os.Rename(tmp, f)
-	}
+	_ = writeFileAtomic(f, data)
 }
 
 func parseChannelInputPeer(dest *TelegramDest, destID string, ctx context.Context, api *tg.Client) (tg.InputPeerClass, error) {
-	if dest != nil && dest.ChannelRawID != 0 && dest.AccessHash != 0 {
-		return &tg.InputPeerChannel{
-			ChannelID:  dest.ChannelRawID,
-			AccessHash: dest.AccessHash,
-		}, nil
+	saved := dest != nil && dest.ChannelRawID != 0 && dest.AccessHash != 0
+	want := parseChannelID(destID)
+	if saved && (want == 0 || want == dest.ChannelRawID) {
+		return &tg.InputPeerChannel{ChannelID: dest.ChannelRawID, AccessHash: dest.AccessHash}, nil
 	}
 
-	var targetID int64
-	cleanID := strings.TrimPrefix(destID, "-100")
-	cleanID = strings.TrimPrefix(cleanID, "-")
-	if id, err := strconv.ParseInt(cleanID, 10, 64); err == nil && id > 0 {
-		targetID = id
+	var ch *tg.Channel
+	var err error
+	if want != 0 { // named explicitly: that channel or none
+		if ch, err = resolveChannelByID(ctx, api, destID); err == nil && ch == nil {
+			err = fmt.Errorf("channel %s not found among your dialogs", destID)
+		}
+	} else if ch, err = findStorageChannel(ctx, api); err == nil && ch == nil {
+		err = errors.New("storage channel not found, run init-storage first")
 	}
-
-	// Discovery fallback: paginate the whole dialog list (no 100-dialog cap),
-	// preferring an exact id match (--dest), else the first channel whose title
-	// carries the store tag.
-	iter := dialogs.NewQueryBuilder(api).GetDialogs().BatchSize(100).Iter()
-	var matched *tg.Channel
-	for iter.Next(ctx) {
-		e := iter.Value()
-		ipc, ok := e.Peer.(*tg.InputPeerChannel)
-		if !ok {
-			continue
-		}
-		ch, ok := e.Entities.Channel(ipc.ChannelID)
-		if !ok {
-			continue
-		}
-		if targetID != 0 && ch.ID == targetID {
-			matched = ch
-			break
-		}
-		if isStoreChannel(ch.Title) && matched == nil {
-			matched = ch
-		}
-	}
-	if err := iter.Err(); err != nil {
+	if err != nil {
 		return nil, err
 	}
-
-	if matched != nil {
-		// Preserve any user fields already saved: rebuilding the dest with a nil
-		// user would wipe UserID/UserName/UserPhone on every fallback save.
+	if !saved {
+		// Keep the user fields already on file, a nil user would wipe them.
 		var u *tg.User
-		if prev, _ := loadDestConfig(); prev != nil && prev.UserID != 0 {
-			u = &tg.User{ID: prev.UserID, FirstName: prev.UserName, Phone: prev.UserPhone}
+		if dest != nil && dest.UserID != 0 {
+			u = &tg.User{ID: dest.UserID, FirstName: dest.UserName, Phone: dest.UserPhone}
 		}
-		_ = saveDestConfig(matched, u)
-		return &tg.InputPeerChannel{
-			ChannelID:  matched.ID,
-			AccessHash: matched.AccessHash,
-		}, nil
+		_ = saveDestConfig(ch, u)
 	}
-
-	return nil, errors.New("storage channel not found")
+	return &tg.InputPeerChannel{ChannelID: ch.ID, AccessHash: ch.AccessHash}, nil
 }
 
 func computeSHA256(ctx context.Context, filePath string) (string, error) {
@@ -459,6 +472,26 @@ func extractMsgID(res tg.UpdatesClass) int {
 	return 0
 }
 
+// storedDoc returns the document a message holds and its caption metadata, nil when the
+// caption is not JSON. ok is false for any other message.
+func storedDoc(mClass tg.MessageClass) (msg *tg.Message, doc *tg.Document, meta map[string]any, ok bool) {
+	if msg, ok = mClass.(*tg.Message); !ok {
+		return
+	}
+	media, ok := msg.Media.(*tg.MessageMediaDocument)
+	if !ok {
+		return
+	}
+	if doc, ok = media.Document.(*tg.Document); ok {
+		_ = json.Unmarshal([]byte(msg.Message), &meta)
+	}
+	return
+}
+
+// errNoDocument marks a message that was looked up and holds no document (deleted,
+// or never one), as opposed to a lookup that failed.
+var errNoDocument = errors.New("no stored document")
+
 // getDocByRef fetches the document and parsed caption metadata for one message id
 // in the channel.
 func getDocByRef(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, msgID int) (*tg.Document, map[string]any, error) {
@@ -475,33 +508,27 @@ func getDocByRef(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, ms
 	}
 	mod, ok := res.AsModified()
 	if !ok {
-		return nil, nil, fmt.Errorf("message %d not found", msgID)
+		return nil, nil, fmt.Errorf("message %d not found: %w", msgID, errNoDocument)
 	}
 	for _, mClass := range mod.GetMessages() {
-		msg, ok := mClass.(*tg.Message)
-		if !ok {
-			continue
-		}
-		mediaDoc, ok := msg.Media.(*tg.MessageMediaDocument)
-		if !ok {
-			continue
-		}
-		if doc, ok := mediaDoc.Document.(*tg.Document); ok {
-			var meta map[string]any
-			_ = json.Unmarshal([]byte(msg.Message), &meta)
+		if _, doc, meta, ok := storedDoc(mClass); ok {
 			return doc, meta, nil
 		}
 	}
-	return nil, nil, fmt.Errorf("message %d does not contain a document", msgID)
+	return nil, nil, fmt.Errorf("message %d does not contain a document: %w", msgID, errNoDocument)
 }
 
-// decryptCode names a failed decryption: a transfer that timed out or was stopped is a
-// download failure, not a wrong key.
-func decryptCode(ctx context.Context) string {
-	if ctx.Err() != nil {
-		return "ERR_DOWNLOAD"
+// decryptError tags a failed decryption, keeping the code of a failed write and leaving
+// out a timeout or stop request, which say nothing about the key.
+func decryptError(ctx context.Context, err error) error {
+	var ce *cmdErr
+	switch {
+	case errors.As(err, &ce):
+		return err
+	case ctx.Err() != nil:
+		return fail("ERR_DOWNLOAD", err)
 	}
-	return "ERR_DECRYPT"
+	return fail("ERR_DECRYPT", err)
 }
 
 // expectedSHA pulls the stored sha256 out of caption metadata, "" if absent.
@@ -551,21 +578,9 @@ func eachStoredDoc(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, 
 			if id := mClass.GetID(); lowest == 0 || id < lowest {
 				lowest = id
 			}
-			msg, ok := mClass.(*tg.Message)
-			if !ok {
-				continue
+			if msg, doc, meta, ok := storedDoc(mClass); ok {
+				fn(msg.ID, msg.Date, doc, meta)
 			}
-			mediaDoc, ok := msg.Media.(*tg.MessageMediaDocument)
-			if !ok {
-				continue
-			}
-			doc, ok := mediaDoc.Document.(*tg.Document)
-			if !ok {
-				continue
-			}
-			var meta map[string]any
-			_ = json.Unmarshal([]byte(msg.Message), &meta)
-			fn(msg.ID, msg.Date, doc, meta)
 		}
 		if lowest <= 1 || (offsetID != 0 && lowest >= offsetID) {
 			return nil
@@ -588,13 +603,15 @@ func cmdSendCode(phone string) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-
-	err = client.Run(ctx, func(ctx context.Context) error {
+	err = runClient(context.Background(), client, commandTimeout, func(ctx context.Context) error {
 		// Never call SendCode on an already-authorized session: Telegram treats it as
 		// a fresh login and de-authorizes the active session. Check first and stop.
-		if st, e := client.Auth().Status(ctx); e == nil && st != nil && st.Authorized {
+		// Not being able to check is no reason to risk it.
+		st, err := client.Auth().Status(ctx)
+		if err != nil {
+			return err
+		}
+		if st != nil && st.Authorized {
 			printJSON(map[string]any{
 				"ok":                 true,
 				"phone":              phone,
@@ -628,7 +645,9 @@ func cmdSendCode(phone string) {
 		}
 		sData, _ := json.Marshal(staging)
 		_ = os.MkdirAll(filepath.Dir(getStagingPath()), 0700)
-		_ = os.WriteFile(getStagingPath(), sData, 0600)
+		if err := writeFileAtomic(getStagingPath(), sData); err != nil {
+			return fail("ERR_SEND_CODE", err) // sign-in could not use the code
+		}
 
 		printJSON(map[string]any{
 			"ok":              true,
@@ -665,10 +684,7 @@ func cmdSignIn(phone, code, password string) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-
-	err = client.Run(ctx, func(ctx context.Context) error {
+	err = runClient(context.Background(), client, commandTimeout, func(ctx context.Context) error {
 		_, err := client.Auth().SignIn(ctx, phone, code, codeHash)
 		if err != nil {
 			if errors.Is(err, auth.ErrPasswordAuthNeeded) {
@@ -708,7 +724,7 @@ func cmdSignIn(phone, code, password string) {
 
 		// Auto-detect existing channel
 		var channelMap any
-		if ch, _ := findStorageChannel(ctx, client.API()); ch != nil {
+		if ch, _ := currentChannel(ctx, client.API()); ch != nil {
 			var u *tg.User
 			if status != nil {
 				u = status.User
@@ -748,10 +764,7 @@ func cmdCheckAuth() {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	err = client.Run(ctx, func(ctx context.Context) error {
+	err = runClient(context.Background(), client, authCheckTimeout, func(ctx context.Context) error {
 		status, err := client.Auth().Status(ctx)
 		if err != nil {
 			return err // unreachable server, not a logged-out session
@@ -776,7 +789,7 @@ func cmdCheckAuth() {
 		}
 
 		var channelMap any
-		ch, _ := findStorageChannel(ctx, client.API())
+		ch, _ := currentChannel(ctx, client.API())
 		if ch != nil {
 			_ = saveDestConfig(ch, u)
 			channelMap = map[string]any{
@@ -799,36 +812,62 @@ func cmdCheckAuth() {
 		return nil
 	})
 	if err != nil {
-		// The callback only returns a failed status query, so any error here is a
-		// connect/transport failure.
-		printError("ERR_CLIENT", err.Error())
+		emitRunError(err)
 	}
 }
 
-func getChannelByInput(ctx context.Context, api *tg.Client, rawID, accessHash int64) *tg.Channel {
+// savedChannel returns the channel in the destination config, nil when none is saved or
+// this account can no longer reach it. Any other failure is an error: it says nothing
+// about the channel.
+func savedChannel(ctx context.Context, api *tg.Client) (*tg.Channel, error) {
+	dest, _ := loadDestConfig()
+	if dest == nil || dest.ChannelRawID == 0 || dest.AccessHash == 0 {
+		return nil, nil
+	}
 	res, err := api.ChannelsGetChannels(ctx, []tg.InputChannelClass{
-		&tg.InputChannel{ChannelID: rawID, AccessHash: accessHash},
+		&tg.InputChannel{ChannelID: dest.ChannelRawID, AccessHash: dest.AccessHash},
 	})
+	if tgerr.Is(err, "CHANNEL_INVALID", "CHANNEL_PRIVATE") {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	for _, chat := range res.GetChats() {
 		if ch, ok := chat.(*tg.Channel); ok {
-			return ch
+			return ch, nil
 		}
 	}
-	return nil
+	return nil, nil
 }
 
-func resolveChannelByID(ctx context.Context, api *tg.Client, idStr string) *tg.Channel {
-	clean := strings.TrimPrefix(strings.TrimSpace(idStr), "-100")
-	clean = strings.TrimPrefix(clean, "-")
-	want, err := strconv.ParseInt(clean, 10, 64)
-	if err != nil || want <= 0 {
-		return nil
+// currentChannel is the saved channel or, failing that, the first one that carries the
+// store tag. The saved one wins, so a channel pinned by id stays pinned.
+func currentChannel(ctx context.Context, api *tg.Client) (*tg.Channel, error) {
+	if ch, err := savedChannel(ctx, api); ch != nil || err != nil {
+		return ch, err
 	}
-	ch, _ := findChannelInDialogs(ctx, api, func(c *tg.Channel) bool { return c.ID == want })
-	return ch
+	return findStorageChannel(ctx, api)
+}
+
+// resolveChannelByID finds a channel by its id among the account's dialogs, nil if it is
+// not there.
+func resolveChannelByID(ctx context.Context, api *tg.Client, idStr string) (*tg.Channel, error) {
+	want := parseChannelID(idStr)
+	if want == 0 {
+		return nil, nil
+	}
+	return findChannelInDialogs(ctx, api, func(c *tg.Channel) bool { return c.ID == want })
+}
+
+// parseChannelID reads a channel id, with or without its -100 prefix. 0 if it is not one.
+func parseChannelID(s string) int64 {
+	clean := strings.TrimPrefix(strings.TrimSpace(s), "-100")
+	clean = strings.TrimPrefix(clean, "-")
+	if id, err := strconv.ParseInt(clean, 10, 64); err == nil && id > 0 {
+		return id
+	}
+	return 0
 }
 
 func cmdInitStorage(customTitle, channelIDArg string) {
@@ -838,19 +877,15 @@ func cmdInitStorage(customTitle, channelIDArg string) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-
-	err = client.Run(ctx, func(ctx context.Context) error {
-		status, err := client.Auth().Status(ctx)
-		if err != nil || status == nil || !status.Authorized {
-			printError("ERR_NOT_AUTH", "Not authenticated with Telegram")
-			return nil
+	err = runClient(context.Background(), client, commandTimeout, func(ctx context.Context) error {
+		user, err := requireAuth(ctx, client)
+		if err != nil {
+			return err
 		}
 		api := client.API()
 
 		emit := func(c *tg.Channel, key string) {
-			_ = saveDestConfig(c, status.User)
+			_ = saveDestConfig(c, user)
 			printJSON(map[string]any{
 				"ok": true,
 				"channel": map[string]any{
@@ -863,25 +898,25 @@ func cmdInitStorage(customTitle, channelIDArg string) {
 
 		// explicit pin by id (--channel-id): the user/host chooses the channel outright
 		if strings.TrimSpace(channelIDArg) != "" {
-			c := resolveChannelByID(ctx, api, channelIDArg)
+			c, err := resolveChannelByID(ctx, api, channelIDArg)
+			if err != nil {
+				return fail("ERR_INIT_STORAGE", err)
+			}
 			if c == nil {
-				printError("ERR_INIT_STORAGE", "channel id not found among your dialogs")
-				return nil
+				return fail("ERR_INIT_STORAGE", errors.New("channel id not found among your dialogs"))
 			}
 			emit(c, "reused")
 			return nil
 		}
 
-		// saved destination first: robust to a channel rename (a title scan would miss it)
-		if dest, _ := loadDestConfig(); dest != nil && dest.ChannelRawID != 0 && dest.AccessHash != 0 {
-			if c := getChannelByInput(ctx, api, dest.ChannelRawID, dest.AccessHash); c != nil {
-				emit(c, "reused")
-				return nil
-			}
+		// The saved destination first (robust to a channel rename, which a title scan
+		// would miss), then an existing channel by title. If either lookup fails, stop:
+		// creating a channel now could leave the account with two.
+		ch, err := currentChannel(ctx, api)
+		if err != nil {
+			return fail("ERR_INIT_STORAGE", err)
 		}
-
-		// then auto-detect an existing channel by title
-		if ch, _ := findStorageChannel(ctx, api); ch != nil {
+		if ch != nil {
 			emit(ch, "reused")
 			return nil
 		}
@@ -935,13 +970,10 @@ func cmdBotLogin(token string) {
 		printError("ERR_CLIENT", err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-	err = client.Run(ctx, func(ctx context.Context) error {
+	err = runClient(context.Background(), client, commandTimeout, func(ctx context.Context) error {
 		au, err := client.Auth().Bot(ctx, token)
 		if err != nil {
-			printError("ERR_SIGN_IN", err.Error())
-			return nil
+			return fail("ERR_SIGN_IN", err)
 		}
 		userMap := map[string]any{}
 		if u, ok := au.User.(*tg.User); ok {
@@ -951,8 +983,26 @@ func cmdBotLogin(token string) {
 		return nil
 	})
 	if err != nil {
-		printError("ERR_CLIENT", err.Error())
+		emitRunError(err)
 	}
+}
+
+// uploadHashed sends the file at p, which must still have the given size and sha256.
+func uploadHashed(ctx context.Context, u *uploader.Uploader, p string, size int64, want string) (tg.InputFileClass, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	in, err := u.Upload(ctx, uploader.NewUpload(filepath.Base(p), io.TeeReader(io.LimitReader(f, size), h), size))
+	if err != nil {
+		return nil, err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != want {
+		return nil, errFileChanged
+	}
+	return in, nil
 }
 
 func cmdUpload(destID, dir, opid string) {
@@ -971,26 +1021,40 @@ func cmdUpload(destID, dir, opid string) {
 		printError("ERR_NO_FILES", "No files found to upload in "+dir)
 		return
 	}
-	var files []string
+	if err := checkCanEncrypt(); err != nil {
+		printError("ERR_ENCRYPT", err.Error())
+		return
+	}
+	// Everything is checked before anything is sent, so a bad entry cannot fail the batch
+	// halfway. os.ReadDir includes dotfiles (filepath.Glob's "*" would skip them).
+	var files, skipped []string
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
 		}
-		// os.ReadDir includes dotfiles (filepath.Glob's "*" would skip them).
-		files = append(files, filepath.Join(dir, e.Name()))
+		p := filepath.Join(dir, e.Name())
+		st, err := os.Stat(p)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			if _, lErr := os.Lstat(p); lErr == nil { // a dangling link, not a file that just vanished
+				skipped = append(skipped, e.Name())
+			}
+		case err != nil:
+			printError("ERR_UPLOAD", err.Error())
+			return
+		case st.IsDir():
+		case !st.Mode().IsRegular(): // opening a FIFO would block, and a device has no end
+			skipped = append(skipped, e.Name())
+		case st.Size() == 0 && !ageEncryptEnabled():
+			printError("ERR_UPLOAD", e.Name()+": "+errEmptyObject.Error())
+			return
+		default:
+			files = append(files, p)
+		}
 	}
 	if len(files) == 0 {
 		printError("ERR_NO_FILES", "No files found to upload in "+dir)
 		return
-	}
-	// Checked before anything is sent, so an empty file cannot fail the batch halfway.
-	if !ageEncryptEnabled() {
-		for _, f := range files {
-			if st, err := os.Stat(f); err == nil && st.Mode().IsRegular() && st.Size() == 0 {
-				printError("ERR_UPLOAD", filepath.Base(f)+": "+errEmptyObject.Error())
-				return
-			}
-		}
 	}
 
 	client, err := createClient()
@@ -999,12 +1063,10 @@ func cmdUpload(destID, dir, opid string) {
 		return
 	}
 
-	err = runTransfer(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
+	err = runClient(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
 		api := client.API()
-		status, err := client.Auth().Status(ctx)
-		if err != nil || status == nil || !status.Authorized {
-			printError("ERR_NOT_AUTH", "Not authenticated with Telegram")
-			return nil
+		if _, err := requireAuth(ctx, client); err != nil {
+			return err
 		}
 		peer, err := parseChannelInputPeer(dest, destID, ctx, api)
 		if err != nil {
@@ -1017,13 +1079,14 @@ func cmdUpload(destID, dir, opid string) {
 		totalFiles := len(files)
 
 		// uploadOne stores a single file and returns its result entry (nil entry =
-		// the path vanished or is a directory, silently skipped). Its encryption temp,
+		// the file vanished meanwhile). Its encryption temp,
 		// when any, is removed as soon as this file is done via the scoped defer, so a
 		// batch never holds more than one ciphertext on disk at a time.
 		uploadOne := func(idx int, filePath string) (map[string]any, error) {
-			stat, err := os.Stat(filePath)
-			if err != nil || stat.IsDir() {
+			if _, err := os.Stat(filePath); errors.Is(err, os.ErrNotExist) {
 				return nil, nil
+			} else if err != nil {
+				return nil, fail("ERR_UPLOAD", err)
 			}
 			fileName := filepath.Base(filePath)
 
@@ -1093,7 +1156,7 @@ func cmdUpload(destID, dir, opid string) {
 				return entry, nil
 			}
 
-			uploadFile, err := u.FromPath(ctx, srcPath)
+			uploadFile, err := uploadHashed(ctx, u, srcPath, storedSize, checksum)
 			if err != nil {
 				return nil, fail("ERR_UPLOAD", fmt.Errorf("upload %s failed: %w", fileName, err))
 			}
@@ -1146,10 +1209,14 @@ func cmdUpload(destID, dir, opid string) {
 
 		updateProgress(opid, "telegram: upload complete", "", 100)
 
-		printJSON(map[string]any{
+		res := map[string]any{
 			"ok":       true,
 			"uploaded": uploaded,
-		})
+		}
+		if len(skipped) > 0 {
+			res["skipped"] = skipped
+		}
+		printJSON(res)
 		return nil
 	})
 	if err != nil {
@@ -1170,18 +1237,20 @@ func cmdUploadStream(destID, name, opid string) {
 		printError("ERR_INVALID_ARGS", err.Error())
 		return
 	}
+	if err := checkCanEncrypt(); err != nil {
+		printError("ERR_ENCRYPT", err.Error())
+		return
+	}
 	dest, _ := loadDestConfig()
 	client, err := createClient()
 	if err != nil {
 		printError("ERR_CLIENT", err.Error())
 		return
 	}
-	err = runTransfer(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
+	err = runClient(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
 		api := client.API()
-		status, err := client.Auth().Status(ctx)
-		if err != nil || status == nil || !status.Authorized {
-			printError("ERR_NOT_AUTH", "Not authenticated with Telegram")
-			return nil
+		if _, err := requireAuth(ctx, client); err != nil {
+			return err
 		}
 		peer, err := parseChannelInputPeer(dest, destID, ctx, api)
 		if err != nil {
@@ -1241,15 +1310,10 @@ func cmdListBackups(destID string) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-
-	err = client.Run(ctx, func(ctx context.Context) error {
+	err = runClientWithin(context.Background(), client, commandTimeout, cfgOpTimeout(), func(ctx context.Context) error {
 		api := client.API()
-		status, err := client.Auth().Status(ctx)
-		if err != nil || status == nil || !status.Authorized {
-			printError("ERR_NOT_AUTH", "Not authenticated with Telegram")
-			return nil
+		if _, err := requireAuth(ctx, client); err != nil {
+			return err
 		}
 		peer, err := parseChannelInputPeer(dest, destID, ctx, api)
 		if err != nil {
@@ -1313,18 +1377,21 @@ func cmdDownload(destID, ref, outPath, opid string) {
 		return
 	}
 
+	if fi, err := os.Lstat(outPath); err == nil && !fi.Mode().IsRegular() && fi.Mode()&os.ModeSymlink == 0 {
+		printError("ERR_INVALID_ARGS", "--out names a directory or special file: "+outPath)
+		return
+	}
+
 	client, err := createClient()
 	if err != nil {
 		printError("ERR_CLIENT", err.Error())
 		return
 	}
 
-	err = runTransfer(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
+	err = runClient(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
 		api := client.API()
-		status, err := client.Auth().Status(ctx)
-		if err != nil || status == nil || !status.Authorized {
-			printError("ERR_NOT_AUTH", "Not authenticated with Telegram")
-			return nil
+		if _, err := requireAuth(ctx, client); err != nil {
+			return err
 		}
 		peer, err := parseChannelInputPeer(dest, destID, ctx, api)
 		if err != nil {
@@ -1333,6 +1400,9 @@ func cmdDownload(destID, ref, outPath, opid string) {
 		doc, meta, err := getDocByRef(ctx, api, peer, targetMsgID)
 		if err != nil {
 			return fail("ERR_DOWNLOAD", err)
+		}
+		if err := checkCanDecrypt(isEncryptedMeta(meta)); err != nil {
+			return fail("ERR_DECRYPT", err)
 		}
 
 		// A manifest ref reassembles its parts; a single-file ref downloads directly.
@@ -1344,9 +1414,6 @@ func cmdDownload(destID, ref, outPath, opid string) {
 			encrypted := isEncryptedMeta(meta)
 			target := outPath
 			if encrypted {
-				if !ageDecryptAvailable() {
-					return fail("ERR_DECRYPT", errors.New("object is encrypted; set MTPROTO_STORE_AGE_PASSPHRASE or MTPROTO_STORE_AGE_IDENTITY"))
-				}
 				target = outPath + ".mtps-enc"
 			}
 			if err := downloadManifest(ctx, api, peer, m, target, opid); err != nil {
@@ -1360,10 +1427,11 @@ func cmdDownload(destID, ref, outPath, opid string) {
 				// decryptFile, so no separate plaintext digest check is needed.
 				if err := decryptFile(ctx, target, outPath); err != nil {
 					_ = os.Remove(target)
-					return fail(decryptCode(ctx), err)
+					return decryptError(ctx, err)
 				}
 				_ = os.Remove(target)
 			}
+			updateProgress(opid, "telegram: download complete", "", 100)
 			printJSON(map[string]any{
 				"ok":        true,
 				"file":      outPath,
@@ -1418,15 +1486,12 @@ func cmdDownload(destID, ref, outPath, opid string) {
 		// publish the file directly. age authenticates the ciphertext, so a wrong key
 		// or any tampering fails decryptFile (no separate plaintext digest needed).
 		if isEncryptedMeta(meta) {
-			if !ageDecryptAvailable() {
-				_ = os.Remove(tmp)
-				return fail("ERR_DECRYPT", errors.New("object is encrypted; set MTPROTO_STORE_AGE_PASSPHRASE or MTPROTO_STORE_AGE_IDENTITY"))
-			}
 			if err := decryptFile(ctx, tmp, outPath); err != nil {
 				_ = os.Remove(tmp)
-				return fail(decryptCode(ctx), err)
+				return decryptError(ctx, err)
 			}
 			_ = os.Remove(tmp)
+			updateProgress(opid, "telegram: download complete", "", 100)
 			printJSON(map[string]any{
 				"ok":        true,
 				"file":      outPath,
@@ -1443,6 +1508,7 @@ func cmdDownload(destID, ref, outPath, opid string) {
 			return fail("ERR_DOWNLOAD", err)
 		}
 
+		updateProgress(opid, "telegram: download complete", "", 100)
 		printJSON(map[string]any{
 			"ok":       true,
 			"file":     outPath,
@@ -1478,11 +1544,10 @@ func cmdDownloadStream(destID, ref, opid string) {
 		printErrStderr("ERR_CLIENT", err.Error())
 		return
 	}
-	err = runTransfer(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
+	err = runClient(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
 		api := client.API()
-		status, err := client.Auth().Status(ctx)
-		if err != nil || status == nil || !status.Authorized {
-			return fail("ERR_NOT_AUTH", errors.New("not authenticated with Telegram"))
+		if _, err := requireAuth(ctx, client); err != nil {
+			return err
 		}
 		peer, err := parseChannelInputPeer(dest, destID, ctx, api)
 		if err != nil {
@@ -1493,9 +1558,10 @@ func cmdDownloadStream(destID, ref, opid string) {
 			return fail("ERR_DOWNLOAD", err)
 		}
 		encrypted := isEncryptedMeta(meta)
-		if encrypted && !ageDecryptAvailable() {
-			return fail("ERR_DECRYPT", errors.New("object is encrypted; set MTPROTO_STORE_AGE_PASSPHRASE or MTPROTO_STORE_AGE_IDENTITY"))
+		if err := checkCanDecrypt(encrypted); err != nil {
+			return fail("ERR_DECRYPT", err)
 		}
+		stdout := ctxWriter{ctx, os.Stdout}
 
 		// writePayload runs produce, which writes the stored (ciphertext, when
 		// encrypted) bytes to the writer it is given; for an encrypted object it is
@@ -1504,13 +1570,13 @@ func cmdDownloadStream(destID, ref, opid string) {
 		// error so the right code reaches stderr.
 		writePayload := func(produce func(w io.Writer) error) error {
 			if !encrypted {
-				return produce(os.Stdout)
+				return produce(stdout)
 			}
 			ids, idErr := ageIdentities()
 			if idErr != nil {
 				return fail("ERR_DECRYPT", idErr)
 			}
-			return decryptStream(produce, os.Stdout, ids)
+			return decryptStream(produce, stdout, ids)
 		}
 
 		if isManifestMeta(meta) {
@@ -1573,12 +1639,10 @@ func cmdVerify(destID, ref string) {
 		printError("ERR_CLIENT", err.Error())
 		return
 	}
-	err = runTransfer(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
+	err = runClient(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
 		api := client.API()
-		status, err := client.Auth().Status(ctx)
-		if err != nil || status == nil || !status.Authorized {
-			printError("ERR_NOT_AUTH", "Not authenticated with Telegram")
-			return nil
+		if _, err := requireAuth(ctx, client); err != nil {
+			return err
 		}
 		peer, err := parseChannelInputPeer(dest, destID, ctx, api)
 		if err != nil {
@@ -1642,35 +1706,6 @@ func cmdVerify(destID, ref string) {
 	}
 }
 
-func parseVerifyArgs(args []string) (dest, ref, unknown string) {
-	dest = "telegram"
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if a == "--dest" || a == "-dest" {
-			if i+1 < len(args) {
-				dest = args[i+1]
-				i++
-			}
-		} else if strings.HasPrefix(a, "--dest=") || strings.HasPrefix(a, "-dest=") {
-			dest = strings.SplitN(a, "=", 2)[1]
-		} else if a == "--ref" || a == "-ref" {
-			if i+1 < len(args) {
-				ref = args[i+1]
-				i++
-			}
-		} else if strings.HasPrefix(a, "--ref=") || strings.HasPrefix(a, "-ref=") {
-			ref = strings.SplitN(a, "=", 2)[1]
-		} else if strings.HasPrefix(a, "-") {
-			if unknown == "" {
-				unknown = a
-			}
-		} else if ref == "" {
-			ref = a
-		}
-	}
-	return
-}
-
 // cmdMeta returns the stored metadata for one object by ref, without downloading
 // the payload: a cheap inspection of a single item.
 func cmdMeta(destID, ref string) {
@@ -1685,14 +1720,10 @@ func cmdMeta(destID, ref string) {
 		printError("ERR_CLIENT", err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-	err = client.Run(ctx, func(ctx context.Context) error {
+	err = runClient(context.Background(), client, commandTimeout, func(ctx context.Context) error {
 		api := client.API()
-		status, err := client.Auth().Status(ctx)
-		if err != nil || status == nil || !status.Authorized {
-			printError("ERR_NOT_AUTH", "Not authenticated with Telegram")
-			return nil
+		if _, err := requireAuth(ctx, client); err != nil {
+			return err
 		}
 		peer, err := parseChannelInputPeer(dest, destID, ctx, api)
 		if err != nil {
@@ -1737,12 +1768,10 @@ func cmdUsage(destID string) {
 		printError("ERR_CLIENT", err.Error())
 		return
 	}
-	err = runTransfer(context.Background(), client, cfgOpTimeout(), func(ctx context.Context) error {
+	err = runClientWithin(context.Background(), client, commandTimeout, cfgOpTimeout(), func(ctx context.Context) error {
 		api := client.API()
-		status, err := client.Auth().Status(ctx)
-		if err != nil || status == nil || !status.Authorized {
-			printError("ERR_NOT_AUTH", "Not authenticated with Telegram")
-			return nil
+		if _, err := requireAuth(ctx, client); err != nil {
+			return err
 		}
 		peer, err := parseChannelInputPeer(dest, destID, ctx, api)
 		if err != nil {
@@ -1777,15 +1806,20 @@ func cmdUsage(destID string) {
 	}
 }
 
+// cmdLogout ends the session on the server and removes it locally. "revoked" tells
+// whether the server confirmed: without it the session is still valid for whoever has a
+// copy of the file.
 func cmdLogout() {
-	client, err := createClient()
-	if err == nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		_ = client.Run(ctx, func(ctx context.Context) error {
-			_, _ = client.API().AuthLogOut(ctx)
-			return nil
-		})
-		cancel()
+	revoked := false
+	if fi, err := os.Stat(getSessionPath()); err == nil && fi.Size() > 0 {
+		if client, err := createClient(); err == nil {
+			err = runClient(context.Background(), client, 10*time.Second, func(ctx context.Context) error {
+				_, err := client.API().AuthLogOut(ctx)
+				revoked = err == nil
+				return err
+			})
+			_ = err // reported through "revoked": the local session goes either way
+		}
 	}
 
 	_ = os.Remove(getSessionPath())
@@ -1793,134 +1827,76 @@ func cmdLogout() {
 	_ = os.Remove(getDestPath())
 
 	printJSON(map[string]any{
-		"ok": true,
+		"ok":      true,
+		"revoked": revoked,
 	})
 }
 
-func parseUploadArgs(args []string) (dest, dir, opid, name string, stdin bool, unknown string) {
-	dest = "telegram"
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if a == "--stdin" || a == "-stdin" {
-			stdin = true
-		} else if a == "--dest" || a == "-dest" {
-			if i+1 < len(args) {
-				dest = args[i+1]
-				i++
-			}
-		} else if strings.HasPrefix(a, "--dest=") || strings.HasPrefix(a, "-dest=") {
-			dest = strings.SplitN(a, "=", 2)[1]
-		} else if a == "--dir" || a == "-dir" {
-			if i+1 < len(args) {
-				dir = args[i+1]
-				i++
-			}
-		} else if strings.HasPrefix(a, "--dir=") || strings.HasPrefix(a, "-dir=") {
-			dir = strings.SplitN(a, "=", 2)[1]
-		} else if a == "--name" || a == "-name" {
-			if i+1 < len(args) {
-				name = args[i+1]
-				i++
-			}
-		} else if strings.HasPrefix(a, "--name=") || strings.HasPrefix(a, "-name=") {
-			name = strings.SplitN(a, "=", 2)[1]
-		} else if a == "--opid" || a == "-opid" {
-			if i+1 < len(args) {
-				opid = args[i+1]
-				i++
-			}
-		} else if strings.HasPrefix(a, "--opid=") || strings.HasPrefix(a, "-opid=") {
-			opid = strings.SplitN(a, "=", 2)[1]
-		} else if strings.HasPrefix(a, "-") {
-			if unknown == "" {
-				unknown = a
-			}
-		} else {
-			if dest == "telegram" {
-				dest = a
-			} else if dir == "" {
-				dir = a
-			} else if opid == "" {
-				opid = a
-			}
+// parseArgs reads --name value, --name=value, --switch and positional arguments (each goes
+// to the first of positional that is still empty). It reads on after a mistake and returns
+// the first one, so the caller knows every flag that was given.
+func parseArgs(args []string, values map[string]*string, switches map[string]*bool, positional ...*string) error {
+	var first error
+	bad := func(format string, a ...any) {
+		if first == nil {
+			first = fmt.Errorf(format, a...)
 		}
 	}
-	return
+	split := func(a string) (name, value string, inline bool) {
+		return strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")
+	}
+	known := func(a string) bool {
+		name, _, _ := split(a)
+		return strings.HasPrefix(a, "-") && (values[name] != nil || switches[name] != nil)
+	}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if !strings.HasPrefix(a, "-") {
+			free := slices.IndexFunc(positional, func(p *string) bool { return *p == "" })
+			if free < 0 {
+				bad("unexpected argument: %s", a)
+				continue
+			}
+			*positional[free] = a
+			continue
+		}
+		name, value, inline := split(a)
+		if on := switches[name]; on != nil && !inline {
+			*on = true
+			continue
+		}
+		dst := values[name]
+		if dst == nil {
+			bad("unknown flag: %s", a)
+			continue
+		}
+		if !inline {
+			// The name of another flag is not a value: "--out --opid x" forgot one.
+			if i+1 == len(args) || known(args[i+1]) {
+				bad("%s needs a value", a)
+				continue
+			}
+			i++
+			value = args[i]
+		}
+		*dst = value
+	}
+	return first
 }
 
-func parseDownloadArgs(args []string) (dest, ref, out, opid string, stdout bool, unknown string) {
-	dest = "telegram"
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if a == "--stdout" || a == "-stdout" {
-			stdout = true
-		} else if a == "--dest" || a == "-dest" {
-			if i+1 < len(args) {
-				dest = args[i+1]
-				i++
-			}
-		} else if strings.HasPrefix(a, "--dest=") || strings.HasPrefix(a, "-dest=") {
-			dest = strings.SplitN(a, "=", 2)[1]
-		} else if a == "--ref" || a == "-ref" {
-			if i+1 < len(args) {
-				ref = args[i+1]
-				i++
-			}
-		} else if strings.HasPrefix(a, "--ref=") || strings.HasPrefix(a, "-ref=") {
-			ref = strings.SplitN(a, "=", 2)[1]
-		} else if a == "--out" || a == "-out" {
-			if i+1 < len(args) {
-				out = args[i+1]
-				i++
-			}
-		} else if strings.HasPrefix(a, "--out=") || strings.HasPrefix(a, "-out=") {
-			out = strings.SplitN(a, "=", 2)[1]
-		} else if a == "--opid" || a == "-opid" {
-			if i+1 < len(args) {
-				opid = args[i+1]
-				i++
-			}
-		} else if strings.HasPrefix(a, "--opid=") || strings.HasPrefix(a, "-opid=") {
-			opid = strings.SplitN(a, "=", 2)[1]
-		} else if strings.HasPrefix(a, "-") {
-			if unknown == "" {
-				unknown = a
-			}
-		} else {
-			if dest == "telegram" {
-				dest = a
-			} else if ref == "" {
-				ref = a
-			} else if out == "" {
-				out = a
-			} else if opid == "" {
-				opid = a
-			}
+// parseRefs reads a comma-separated list of message ids.
+func parseRefs(s string) (refs []int, bad string) {
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
 		}
-	}
-	return
-}
-
-func parseListRemoteArgs(args []string) (dest, unknown string) {
-	dest = "telegram"
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if a == "--dest" || a == "-dest" {
-			if i+1 < len(args) {
-				dest = args[i+1]
-				i++
-			}
-		} else if strings.HasPrefix(a, "--dest=") || strings.HasPrefix(a, "-dest=") {
-			dest = strings.SplitN(a, "=", 2)[1]
-		} else if strings.HasPrefix(a, "-") {
-			if unknown == "" {
-				unknown = a
-			}
-		} else {
-			dest = a
+		id, err := strconv.Atoi(p)
+		if err != nil || id <= 0 {
+			return nil, p
 		}
+		refs = append(refs, id)
 	}
-	return
+	return refs, ""
 }
 
 func dedupInts(in []int) []int {
@@ -1946,14 +1922,10 @@ func cmdDelete(destID string, refs []int) {
 		printError("ERR_CLIENT", err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-	err = client.Run(ctx, func(ctx context.Context) error {
+	err = runClientWithin(context.Background(), client, commandTimeout, cfgOpTimeout(), func(ctx context.Context) error {
 		api := client.API()
-		status, err := client.Auth().Status(ctx)
-		if err != nil || status == nil || !status.Authorized {
-			printError("ERR_NOT_AUTH", "Not authenticated with Telegram")
-			return nil
+		if _, err := requireAuth(ctx, client); err != nil {
+			return err
 		}
 		peer, err := parseChannelInputPeer(dest, destID, ctx, api)
 		if err != nil {
@@ -1971,6 +1943,9 @@ func cmdDelete(destID string, refs []int) {
 		var toDelete []int
 		for _, r := range refs {
 			doc, meta, err := getDocByRef(ctx, api, peer, r)
+			if err != nil && !errors.Is(err, errNoDocument) {
+				return fail("ERR_DELETE", fmt.Errorf("read message %d: %w", r, err))
+			}
 			if err != nil || !isManifestMeta(meta) {
 				continue
 			}
@@ -1981,9 +1956,15 @@ func cmdDelete(destID string, refs []int) {
 			if err != nil {
 				return fail("ERR_DELETE", fmt.Errorf("read manifest %d: %w", r, err))
 			}
+			ids := make([]int, 0, len(m.Parts))
 			for _, p := range m.Parts {
-				toDelete = append(toDelete, p.MessageID)
+				ids = append(ids, p.MessageID)
 			}
+			ids, err = onlyParts(ctx, api, inputChannel, ids)
+			if err != nil {
+				return fail("ERR_DELETE", fmt.Errorf("read the parts of %d: %w", r, err))
+			}
+			toDelete = append(toDelete, ids...)
 		}
 		toDelete = dedupInts(append(toDelete, refs...))
 
@@ -2004,47 +1985,6 @@ func cmdDelete(destID string, refs []int) {
 	if err != nil {
 		emitRunError(err)
 	}
-}
-
-func parseDeleteArgs(args []string) (dest string, refs []int, unknown, badRef string) {
-	dest = "telegram"
-	var refStr string
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if a == "--dest" || a == "-dest" {
-			if i+1 < len(args) {
-				dest = args[i+1]
-				i++
-			}
-		} else if strings.HasPrefix(a, "--dest=") || strings.HasPrefix(a, "-dest=") {
-			dest = strings.SplitN(a, "=", 2)[1]
-		} else if a == "--ref" || a == "-ref" {
-			if i+1 < len(args) {
-				refStr = args[i+1]
-				i++
-			}
-		} else if strings.HasPrefix(a, "--ref=") || strings.HasPrefix(a, "-ref=") {
-			refStr = strings.SplitN(a, "=", 2)[1]
-		} else if strings.HasPrefix(a, "-") {
-			if unknown == "" {
-				unknown = a
-			}
-		} else {
-			refStr = a
-		}
-	}
-	for _, p := range strings.Split(refStr, ",") {
-		p = strings.TrimSpace(p)
-		if p == "" {
-			continue
-		}
-		if id, err := strconv.Atoi(p); err == nil && id > 0 {
-			refs = append(refs, id)
-		} else if badRef == "" {
-			badRef = p
-		}
-	}
-	return
 }
 
 func main() {
@@ -2106,80 +2046,74 @@ func run() {
 		cmdInitStorage(*title, *channelID)
 
 	case "upload":
-		dest, dir, opid, name, stdin, bad := parseUploadArgs(args)
-		if bad != "" {
-			printError("ERR_INVALID_ARGS", "unknown flag: "+bad)
-			return
-		}
-		if stdin {
-			if dir != "" {
-				printError("ERR_INVALID_ARGS", "--stdin and --dir are mutually exclusive")
-				return
-			}
+		var dest, dir, opid, name string
+		var stdin bool
+		err := parseArgs(args, map[string]*string{"dest": &dest, "dir": &dir, "opid": &opid, "name": &name},
+			map[string]*bool{"stdin": &stdin}, &dest, &dir, &opid)
+		switch {
+		case err != nil:
+			printError("ERR_INVALID_ARGS", err.Error())
+		case !validOpid(opid):
+			printError("ERR_INVALID_ARGS", "--opid must not contain a path")
+		case stdin && dir != "":
+			printError("ERR_INVALID_ARGS", "--stdin and --dir are mutually exclusive")
+		case stdin:
 			cmdUploadStream(dest, name, opid)
-		} else {
+		default:
 			cmdUpload(dest, dir, opid)
 		}
 
-	case "list-remote", "list-backups":
-		dest, bad := parseListRemoteArgs(args)
-		if bad != "" {
-			printError("ERR_INVALID_ARGS", "unknown flag: "+bad)
-			return
-		}
-		cmdListBackups(dest)
-
 	case "download":
-		dest, ref, out, opid, stdout, bad := parseDownloadArgs(args)
-		if bad != "" {
-			printError("ERR_INVALID_ARGS", "unknown flag: "+bad)
-			return
+		var dest, ref, out, opid string
+		var stdout bool
+		err := parseArgs(args, map[string]*string{"dest": &dest, "ref": &ref, "out": &out, "opid": &opid},
+			map[string]*bool{"stdout": &stdout}, &dest, &ref, &out, &opid)
+		report := printError
+		if stdout { // stdout is the payload, whatever goes wrong
+			report = printErrStderr
 		}
-		if stdout {
-			if out != "" {
-				printErrStderr("ERR_INVALID_ARGS", "--stdout and --out are mutually exclusive")
-				return
-			}
+		switch {
+		case err != nil:
+			report("ERR_INVALID_ARGS", err.Error())
+		case !validOpid(opid):
+			report("ERR_INVALID_ARGS", "--opid must not contain a path")
+		case stdout && out != "":
+			report("ERR_INVALID_ARGS", "--stdout and --out are mutually exclusive")
+		case stdout:
 			cmdDownloadStream(dest, ref, opid)
-		} else {
+		default:
 			cmdDownload(dest, ref, out, opid)
 		}
 
-	case "verify":
-		dest, ref, bad := parseVerifyArgs(args)
-		if bad != "" {
-			printError("ERR_INVALID_ARGS", "unknown flag: "+bad)
-			return
+	case "list-remote", "list-backups", "usage":
+		var dest string
+		if err := parseArgs(args, map[string]*string{"dest": &dest}, nil, &dest); err != nil {
+			printError("ERR_INVALID_ARGS", err.Error())
+		} else if verb == "usage" {
+			cmdUsage(dest)
+		} else {
+			cmdListBackups(dest)
 		}
-		cmdVerify(dest, ref)
 
-	case "meta":
-		dest, ref, bad := parseVerifyArgs(args)
-		if bad != "" {
-			printError("ERR_INVALID_ARGS", "unknown flag: "+bad)
-			return
+	case "verify", "meta":
+		var dest, ref string
+		if err := parseArgs(args, map[string]*string{"dest": &dest, "ref": &ref}, nil, &ref); err != nil {
+			printError("ERR_INVALID_ARGS", err.Error())
+		} else if verb == "meta" {
+			cmdMeta(dest, ref)
+		} else {
+			cmdVerify(dest, ref)
 		}
-		cmdMeta(dest, ref)
-
-	case "usage":
-		dest, bad := parseListRemoteArgs(args)
-		if bad != "" {
-			printError("ERR_INVALID_ARGS", "unknown flag: "+bad)
-			return
-		}
-		cmdUsage(dest)
 
 	case "delete":
-		dest, refs, bad, badRef := parseDeleteArgs(args)
-		if bad != "" {
-			printError("ERR_INVALID_ARGS", "unknown flag: "+bad)
-			return
+		var dest, ref string
+		if err := parseArgs(args, map[string]*string{"dest": &dest, "ref": &ref}, nil, &ref); err != nil {
+			printError("ERR_INVALID_ARGS", err.Error())
+		} else if refs, bad := parseRefs(ref); bad != "" {
+			printError("ERR_INVALID_REF", "invalid message id: "+bad)
+		} else {
+			cmdDelete(dest, refs)
 		}
-		if badRef != "" {
-			printError("ERR_INVALID_REF", "invalid message id: "+badRef)
-			return
-		}
-		cmdDelete(dest, refs)
 
 	case "bot-login":
 		fs := flag.NewFlagSet("bot-login", flag.ContinueOnError)
@@ -2192,6 +2126,10 @@ func run() {
 		cmdBotLogin(*token)
 
 	case "logout":
+		if len(args) > 0 { // never log out on a mistyped or help request
+			printError("ERR_INVALID_ARGS", "logout takes no arguments")
+			return
+		}
 		cmdLogout()
 
 	case "version":

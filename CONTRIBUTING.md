@@ -34,7 +34,7 @@ Thanks for helping improve mtproto-store. Humans and AI or agent contributors ar
 
 - Open an issue (or reach a contact below) before a large change, so the direction is agreed first.
 - Keep the scope narrow: one fix or feature per pull request.
-- Match the house conventions: idiomatic Go (`gofmt`, `go vet` clean), the headless JSON contract in [CONTRACT.md](CONTRACT.md), short code comments, and the full contact-chain banner on every source file.
+- Match the house conventions: idiomatic Go (`gofmt`, `go vet` clean), the headless JSON contract in [CONTRACT.md](CONTRACT.md), short code comments, and the project banner on every source file (tests excepted).
 - Builds are always release, never debug.
 - Translations must preserve diacritics (no ASCII folding), and `CHANGELOG.md` stays English-only.
 

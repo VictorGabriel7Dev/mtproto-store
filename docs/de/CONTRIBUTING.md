@@ -34,7 +34,7 @@ Danke, dass du hilfst, mtproto-store zu verbessern. Menschliche sowie KI- oder A
 
 - Öffne ein Issue (oder nutze einen der Kontakte unten) vor einer großen Änderung, damit die Richtung zuerst abgestimmt wird.
 - Halte den Umfang eng: eine Korrektur oder Funktion pro Pull Request.
-- Halte dich an die Konventionen des Projekts: idiomatisches Go (`gofmt`, `go vet` sauber), den Headless-JSON-Vertrag in [CONTRACT.md](../../CONTRACT.md), kurze Code-Kommentare, und das vollständige Kontaktketten-Banner in jeder Quelldatei.
+- Halte dich an die Konventionen des Projekts: idiomatisches Go (`gofmt`, `go vet` sauber), den Headless-JSON-Vertrag in [CONTRACT.md](../../CONTRACT.md), kurze Code-Kommentare, und das Projekt-Banner in jeder Quelldatei (Tests ausgenommen).
 - Builds sind immer Release, niemals Debug.
 - Übersetzungen müssen die diakritischen Zeichen bewahren (keine ASCII-Umwandlung), und die `CHANGELOG.md` bleibt ausschließlich auf Englisch.
 

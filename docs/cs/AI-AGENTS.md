@@ -32,7 +32,7 @@ mtproto-store je navrženo tak, aby ho řídily skripty a agenti, nejen lidé. T
 
 ## Kontrakt v jednom odstavci
 
-Každý příkaz vytiskne na stdout přesně jeden objekt JSON a nic jiného. Objekt vždy nese boolean `ok`. Při úspěchu je `ok` `true` a jsou přítomna pole specifická pro daný příkaz. Při selhání je `ok` `false`, je nastaven stabilní kód `code` a lidská zpráva `message`, a proces skončí s nenulovým kódem. Parsujte stdout jako JSON, větvte podle `ok`, a nikdy nevytěžujte lidský text. Jedinou výjimkou je `download --stdout`: zapisuje bajty objektu na stdout, při úspěchu nevypisuje žádný JSON a chybový objekt posílá na stderr.
+Každý příkaz vytiskne na stdout přesně jeden objekt JSON a nic jiného. Objekt vždy nese boolean `ok`. Při úspěchu je `ok` `true` a jsou přítomna pole specifická pro daný příkaz. Při selhání je `ok` `false`, je nastaven stabilní chybový kód `code` a lidská zpráva `message`, a proces skončí s nenulovým kódem. Parsujte stdout jako JSON, větvte podle `ok`, a nikdy nevytěžujte lidský text. Jedinou výjimkou je `download --stdout`: zapisuje bajty objektu na stdout, při úspěchu nevypisuje žádný JSON a chybový objekt posílá na stderr.
 
 ## Bezpečné ovládání
 
@@ -42,6 +42,7 @@ Každý příkaz vytiskne na stdout přesně jeden objekt JSON a nic jiného. Ob
 - U velkých vstupů nástroj rozdělí objekt na části plus manifest, takže volající pracuje s jediným vráceným odkazem, nikoli s jednotlivými částmi.
 - Nastavte `MTPROTO_STORE_AGE_PASSPHRASE` (nebo příjemce) pro uložení šifrovaného textu, a uchovejte klíč, bez něj nelze data obnovit.
 - Počítejte s backoffem FLOOD_WAIT při omezování ze strany Telegramu, dejte dlouhým operacím velkorysý časový limit (`MTPROTO_STORE_TIMEOUT_SEC`).
+- Dokončený `verify` vrací `ok: true`, i když je objekt poškozený. Kontrolujte také `verified`.
 
 ## Přispívání jako agent
 

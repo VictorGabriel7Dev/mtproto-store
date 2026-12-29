@@ -32,7 +32,7 @@ mtproto-store 的设计目标是由脚本和代理驱动，而不仅仅是人类
 
 ## 一段话讲清契约
 
-每条命令都只向 stdout 打印一个 JSON 对象，别无其他。该对象始终携带一个布尔值 `ok`。成功时 `ok` 为 `true`，并包含该命令特有的字段。失败时 `ok` 为 `false`，会设置一个稳定的 `code` 代码和一条面向人类的 `message`，且进程以非零状态退出。请将 stdout 作为 JSON 解析，依据 `ok` 分支处理，绝不要抓取面向人类的文本。唯一的例外是 `download --stdout`：它将对象的字节写入 stdout，成功时不打印 JSON，并将错误对象发送到 stderr。
+每条命令都只向 stdout 打印一个 JSON 对象，别无其他。该对象始终携带一个布尔值 `ok`。成功时 `ok` 为 `true`，并包含该命令特有的字段。失败时 `ok` 为 `false`，会设置一个稳定的错误代码 `code` 和一条面向人类的 `message`，且进程以非零状态退出。请将 stdout 作为 JSON 解析，依据 `ok` 分支处理，绝不要抓取面向人类的文本。唯一的例外是 `download --stdout`：它将对象的字节写入 stdout，成功时不打印 JSON，并将错误对象发送到 stderr。
 
 ## 安全地驱动它
 
@@ -42,6 +42,7 @@ mtproto-store 的设计目标是由脚本和代理驱动，而不仅仅是人类
 - 对于大输入，本工具会将一个对象拆分为多个分块加一个清单，因此调用方处理的是返回的单个句柄，而不是各个分块。
 - 设置 `MTPROTO_STORE_AGE_PASSPHRASE`（或一个接收者）以存储密文，并妥善保管密钥，没有它数据无法恢复。
 - 当 Telegram 限流时，请预期 FLOOD_WAIT 退避，为耗时较长的操作设置宽裕的超时（`MTPROTO_STORE_TIMEOUT_SEC`）。
+- `verify` 执行完毕后，即使对象已损坏，也会返回 `ok: true`。请同时检查 `verified`。
 
 ## 作为代理参与贡献
 

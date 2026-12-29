@@ -32,7 +32,7 @@ mtproto-store är byggt för att drivas av skript och agenter, inte bara männis
 
 ## Kontraktet i ett stycke
 
-Varje kommando skriver ut exakt ett JSON-objekt till stdout och inget annat. Objektet bär alltid en boolesk `ok`. Vid lyckat resultat är `ok` `true` och de kommandospecifika fälten finns med. Vid fel är `ok` `false`, en stabil `code`-kod och ett mänskligt `message` sätts, och processen avslutas med nollskild kod. Tolka stdout som JSON, grena på `ok`, och skrapa aldrig mänsklig text. Det enda undantaget är `download --stdout`: det skriver objektets byte till stdout, skriver inte ut någon JSON när det lyckas och skickar felobjektet till stderr.
+Varje kommando skriver ut exakt ett JSON-objekt till stdout och inget annat. Objektet bär alltid en boolesk `ok`. Vid lyckat resultat är `ok` `true` och de kommandospecifika fälten finns med. Vid fel är `ok` `false`, en stabil felkod `code` och ett mänskligt `message` sätts, och processen avslutas med nollskild kod. Tolka stdout som JSON, grena på `ok`, och skrapa aldrig mänsklig text. Det enda undantaget är `download --stdout`: det skriver objektets byte till stdout, skriver inte ut någon JSON när det lyckas och skickar felobjektet till stderr.
 
 ## Köra det säkert
 
@@ -42,6 +42,7 @@ Varje kommando skriver ut exakt ett JSON-objekt till stdout och inget annat. Obj
 - För stora indata delar verktyget upp ett objekt i delar plus ett manifest, så en anropare arbetar med det enda returnerade handtaget, inte de enskilda delarna.
 - Ange `MTPROTO_STORE_AGE_PASSPHRASE` (eller en mottagare) för att lagra chiffertext, och behåll nyckeln, utan den kan data inte återställas.
 - Räkna med FLOOD_WAIT-backoff vid Telegram-strypning, ge långa operationer en generös tidsgräns (`MTPROTO_STORE_TIMEOUT_SEC`).
+- En slutförd `verify` returnerar `ok: true` även när objektet är skadat. Kontrollera också `verified`.
 
 ## Bidra som en agent
 

@@ -34,7 +34,7 @@ Merci d'aider à améliorer mtproto-store. Les contributeurs humains et les cont
 
 - Ouvrez une issue (ou utilisez un des contacts ci-dessous) avant un changement important, afin que la direction soit d'abord convenue.
 - Gardez une portée restreinte : une correction ou fonctionnalité par pull request.
-- Respectez les conventions du projet : du Go idiomatique (`gofmt`, `go vet` propre), le contrat JSON headless dans [CONTRACT.md](../../CONTRACT.md), des commentaires de code courts, et la bannière complète de la chaîne de contacts dans chaque fichier source.
+- Respectez les conventions du projet : du Go idiomatique (`gofmt`, `go vet` propre), le contrat JSON headless dans [CONTRACT.md](../../CONTRACT.md), des commentaires de code courts, et la bannière du projet dans chaque fichier source (sauf les tests).
 - Les builds sont toujours en release, jamais en debug.
 - Les traductions doivent préserver les signes diacritiques (pas de conversion en ASCII), et le `CHANGELOG.md` reste uniquement en anglais.
 

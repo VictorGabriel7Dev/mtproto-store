@@ -34,7 +34,7 @@ Děkujeme, že pomáháte vylepšovat mtproto-store. Lidští i AI nebo agentní
 
 - Před velkou změnou založte issue (nebo oslovte některý z kontaktů níže), aby se nejdříve dohodl směr.
 - Udržujte úzký rozsah: jedna oprava nebo funkce na jeden pull request.
-- Dodržujte domácí konvence: idiomatické Go (`gofmt`, `go vet` bez chyb), bezhlavý JSON kontrakt v [CONTRACT.md](../../CONTRACT.md), krátké komentáře v kódu a úplný banner s řetězcem kontaktů v každém zdrojovém souboru.
+- Dodržujte domácí konvence: idiomatické Go (`gofmt`, `go vet` bez chyb), bezhlavý JSON kontrakt v [CONTRACT.md](../../CONTRACT.md), krátké komentáře v kódu a banner projektu v každém zdrojovém souboru (kromě testů).
 - Sestavení jsou vždy release, nikdy debug.
 - Překlady musí zachovávat diakritiku (žádné ořezávání na ASCII) a `CHANGELOG.md` zůstává pouze v angličtině.
 
